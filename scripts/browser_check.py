@@ -37,9 +37,16 @@ def select_week(page,week='2026-11-09'):
     page.locator('[data-week]').press('Tab')
     expect(page.locator('[data-week]')).to_have_value(week)
     expect(page.locator('.dashboard[aria-busy=true]')).to_have_count(0)
+    page.locator('[data-week]').evaluate('(el)=>el.blur()')
 
 def no_overflow(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Horizontal overflow'
+
+def capture(page,path):
+    page.wait_for_function("() => Array.from(document.images).every(img => img.complete && img.naturalWidth > 0)")
+    page.evaluate("() => document.fonts.ready.then(() => true)")
+    page.wait_for_timeout(450)  # let existing layout transitions settle before review captures
+    page.screenshot(path=str(path))
 
 def touch_swipe(page,start,end):
     cdp=page.context.new_cdp_session(page)
@@ -47,6 +54,13 @@ def touch_swipe(page,start,end):
     for n in range(1,9):
         cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':start[0]+(end[0]-start[0])*n/8,'y':start[1]+(end[1]-start[1])*n/8}]})
     cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+    cdp.detach()
+
+def touch_cancel(page,start,end):
+    cdp=page.context.new_cdp_session(page)
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':start[0],'y':start[1]}]})
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':end[0],'y':end[1]}]})
+    cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
     cdp.detach()
 
 with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
@@ -74,12 +88,21 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(base)
             expect(page.get_by_role('button',name='START',exact=True)).to_be_visible()
-            page.screenshot(path=str(OUT/'welcome-desktop.png'))
+            expect(page.locator('.welcome-environment img')).to_be_visible()
+            expect(page.locator('.welcome-account')).to_have_attribute('aria-label','Resident sign in or registration')
+            assert page.request.get(base+'/static/assets/ui-icons.svg').status==200
+            capture(page,OUT/'welcome-desktop.png')
+            for width in [1024,1023,320]:
+                page.set_viewport_size({'width':width,'height':844})
+                no_overflow(page)
+                expect(page.get_by_role('button',name='START',exact=True)).to_be_visible()
+                capture(page,OUT/f'welcome-{width}.png')
+            page.set_viewport_size({'width':1440,'height':900})
             login(page,base)
             expect(page.locator('.character.selected .nameplate')).to_have_text('Alex')
             expect(page.locator('.status-left')).not_to_be_visible()
             select_week(page)
-            page.screenshot(path=str(OUT/'desktop-closed.png'))
+            capture(page,OUT/'desktop-closed.png')
             page.get_by_role('button',name='Next resident',exact=True).click()
             expect(page.locator('.character.selected .nameplate')).to_have_text('Bea')
             expect(page.locator('.status-left')).not_to_be_visible()
@@ -92,9 +115,11 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(page.locator('.status-left')).to_be_visible()
             expect(page.locator('.status-right')).to_be_visible()
             expect(page.locator('.status-left h2')).to_have_text('Bea')
+            expect(page.locator('.status-left')).to_have_attribute('tabindex','0')
+            expect(page.locator('.status-right')).to_have_attribute('tabindex','0')
             expect(page.locator('.status-right')).not_to_contain_text('Mark as complete')
             assert page.request.get(base+'/api/me').json()['name']=='Alex'
-            page.screenshot(path=str(OUT/'desktop-open.png'))
+            capture(page,OUT/'desktop-open.png')
             page.get_by_role('button',name='Next resident',exact=True).click()
             expect(page.locator('.status-left h2')).to_have_text('Carlo')
             expect(page.locator('.status-right')).to_contain_text('Clean bathroom')
@@ -103,17 +128,19 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(page.locator('.character.selected .nameplate')).to_have_text('Carlo')
             passed('Desktop 1440×900: closed/open panels, clicks, arrows, repeated keyboard browsing, Escape and account isolation')
             page.get_by_role('button',name='View Carlo status',exact=True).click()
-            for width in [1024,900,768,390]:
+            for width in [1024,1023,900,768,390,320]:
                 page.set_viewport_size({'width':width,'height':844})
                 no_overflow(page)
                 expect(page.locator('[data-week]')).to_have_value('2026-11-09')
                 expect(page.locator('.character.selected .nameplate')).to_have_text('Carlo')
                 expect(page.locator('.dashboard')).to_have_class('dashboard details-open')
-            passed('Responsive resizing at 1024, 900, 768, 390 preserves selected resident/week/open state without horizontal overflow')
+                if width in [1024,1023,320]:capture(page,OUT/f'dashboard-open-{width}.png')
+            passed('Responsive resizing at 1024/1023 breakpoint, 900, 768, 390 and 320 preserves selected resident/week/open state without horizontal overflow')
             page.set_viewport_size({'width':1440,'height':900})
             page.get_by_role('button',name='Return to my status',exact=True).last.click()
             expect(page.locator('.status-left h2')).to_have_text('Alex')
             navigate(page,'assignments')
+            capture(page,OUT/'p6-01-assignments-desktop.png')
             task=page.locator('article.task').filter(has=page.get_by_role('heading',name='Clean bathroom',exact=True))
             task.get_by_role('button',name='Details',exact=True).click()
             page.get_by_text('Why this assignment?',exact=True).click()
@@ -123,12 +150,14 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(task).to_contain_text('Completed')
             passed('Accepted substitute completes a chore; explanation and frozen points are visible; completion persists')
             navigate(page,'chores')
+            capture(page,OUT/'p6-01-ratings-desktop.png')
             chore=page.locator('article.card').filter(has=page.get_by_role('heading',name='Sweep floor',exact=True))
             chore.locator('input[value="3"]').check(force=True)
             chore.get_by_role('button',name='Save rating').click()
             expect(chore).to_contain_text('Your rating: 3')
             expect(chore).to_contain_text('2.25')
             navigate(page,'availability')
+            capture(page,OUT/'p6-01-availability-desktop.png')
             page.get_by_role('checkbox',name='Tuesday available').check()
             page.get_by_role('button',name='Save availability').click()
             expect(page.get_by_role('checkbox',name='Tuesday available')).to_be_checked()
@@ -139,10 +168,11 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             page.locator('[data-stat=metric]').select_option('completed')
             page.locator('[data-stat=person]').select_option('1')
             expect(page.locator('tbody tr')).to_have_count(1)
-            page.screenshot(path=str(OUT/'statistics-desktop.png'))
+            capture(page,OUT/'statistics-desktop.png')
             navigate(page,'rules')
             page.get_by_text('Quiet hours',exact=True).click()
             expect(page.locator('details[open]')).to_contain_text('Rules pending approval')
+            capture(page,OUT/'p6-01-rules-desktop.png')
             passed('Statistics period/metric/resident filters and read-only rules accordion work')
             # A new shared chore starts unrated; generation blocks without partial creation.
             navigate(page,'chores')
@@ -175,13 +205,14 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             mobile=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
             phone=mobile.new_page();phone.on('pageerror',lambda error:errors.append(str(error)))
             phone.goto(base)
-            phone.screenshot(path=str(OUT/'welcome-mobile.png'))
+            capture(phone,OUT/'welcome-mobile.png')
             expect(phone.get_by_role('button',name='START',exact=True)).to_be_visible()
             login(phone,base)
             select_week(phone)
             expect(phone.locator('.mobile-sheet')).to_be_visible()
+            expect(phone.locator('.sheet-scroll')).to_have_attribute('tabindex','0')
             expect(phone.locator('.dashboard')).to_have_class('dashboard ')
-            phone.screenshot(path=str(OUT/'mobile-closed.png'))
+            capture(phone,OUT/'mobile-closed.png')
             touch_swipe(phone,(270,350),(110,350))
             expect(phone.locator('.character.selected .nameplate')).to_have_text('Bea')
             assert phone.request.get(base+'/api/me').json()['name']=='Alex'
@@ -189,11 +220,14 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             x,y=handle['x']+handle['width']/2,handle['y']+handle['height']/2
             touch_swipe(phone,(x,y),(x,y-130))
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
-            phone.screenshot(path=str(OUT/'mobile-open.png'))
+            assert phone.locator('.character.selected').evaluate('(el)=>el.style.viewTransitionName').startswith('resident-')
+            capture(phone,OUT/'mobile-open.png')
             # Scroll sheet body without collapsing/browsing.
             scroll=phone.locator('.sheet-scroll')
             scroll.evaluate('(el)=>el.scrollTop=250')
             assert scroll.evaluate('(el)=>el.scrollTop')>0
+            box=scroll.bounding_box();touch_swipe(phone,(box['x']+box['width']/2,box['y']+box['height']*.8),(box['x']+box['width']/2,box['y']+box['height']*.45))
+            expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
             expect(phone.locator('.character.selected .nameplate')).to_have_text('Bea')
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
             phone.get_by_role('button',name='Next resident',exact=True).click()
@@ -206,6 +240,12 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
             phone.get_by_role('button',name='Collapse',exact=False).click()
             no_overflow(phone)
+            handle=phone.locator('.sheet-handle').bounding_box();x,y=handle['x']+handle['width']/2,handle['y']+handle['height']/2
+            touch_cancel(phone,(x,y),(x,y-80))
+            expect(phone.locator('.dashboard')).to_have_class('dashboard ')
+            assert phone.locator('.mobile-sheet').evaluate('(el)=>el.style.height')==''
+            phone.emulate_media(reduced_motion='reduce')
+            assert phone.locator('.character.selected').evaluate('(el)=>getComputedStyle(el).transitionDuration')=='0s'
             passed('Mobile 390×844: real touch swipe, handle drag up/down, accessible toggle, scroll containment and account isolation')
             # Separate resident request creation, cancellation, rejection, acceptance.
             bea=browser.new_context(viewport={'width':1440,'height':900}).new_page();login(bea,base,'bea')
@@ -219,7 +259,7 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
                 bea.get_by_label('Reason',exact=True).fill('Browser demo study commitment')
                 bea.get_by_role('button',name='Send request',exact=True).click()
                 expect(bea.locator('dialog')).not_to_be_visible()
-            request_substitute();navigate(bea,'delegations')
+            request_substitute();navigate(bea,'delegations');capture(bea,OUT/'p6-01-delegations-desktop.png')
             bea.get_by_role('button',name='Cancel request',exact=True).click();bea.get_by_role('button',name='Confirm',exact=True).click()
             expect(bea.locator('article.task').filter(has_text='Browser demo study commitment')).to_contain_text('Cancelled')
             navigate(bea,'assignments');request_substitute()
@@ -241,8 +281,10 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             newcomer.get_by_label('Confirm password',exact=True).fill('Dormie2026!')
             newcomer.get_by_role('button',name='Create account',exact=True).click()
             expect(newcomer.locator('[data-form=availability]')).to_be_visible()
+            capture(newcomer,OUT/'p6-01-onboarding-availability-mobile.png')
             newcomer.get_by_role('button',name='Save and continue',exact=True).click()
             expect(newcomer.get_by_role('button',name='Finish setup',exact=True)).to_be_visible()
+            capture(newcomer,OUT/'p6-01-onboarding-ratings-mobile.png')
             newcomer.get_by_role('button',name='Finish setup',exact=True).click()
             newcomer.get_by_role('button',name='Enter Dormie',exact=True).click()
             expect(newcomer.locator('.sheet-header h2')).to_have_text('Eli')

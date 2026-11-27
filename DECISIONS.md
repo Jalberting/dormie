@@ -71,4 +71,4 @@ Rules are static, read-only placeholders labeled “Rules pending approval.” N
 
 ## Verification record
 
-Automated pytest result: 41 passed on 2026-11-22. Isolated headless Chromium walkthrough: 12 scenario groups passed on 2026-11-22. Exact command lines, categories and limits are in TEST_RESULTS.md. Visual screenshots are saved under artifacts/. `AUDIT_RESULTS.md` records the requirements audit, changes made and remaining limits.
+Automated pytest result: 42 passed on 2026-11-22 (latest run includes the P6-02 artwork state). Isolated headless Chromium walkthrough: 12 scenario groups passed after artwork regeneration on 2026-11-22. The independent working SQLite database is at Alembic head `4d6e_mysql_guards`; `alembic check` is clean. Exact commands, counts and limits are in `TEST_RESULTS.md`. P6-02 artwork/source and screenshot details are in `ART_ASSETS.md` and `UI_POLISH_REPORT.md`.

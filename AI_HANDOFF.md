@@ -90,26 +90,25 @@ Open `http://127.0.0.1:8000`. Demonstration accounts are `alex`, `bea`, `carlo`,
 
 Last recorded application validation (November 22, 2026):
 
-- `pytest -q`: **41 passed**.
+- Latest recorded `.venv/bin/pytest -q`: **42 passed** (P6-01 rerun: 8.87s, one non-failing Starlette/httpx deprecation warning; earlier P6-02 run: 8.97s).
 - `python scripts/browser_check.py`: **12 scenario groups passed** in headless Chromium, covering 1440 × 900 desktop, 390 × 844 mobile, resizing, touch gestures and end-to-end workflows.
-- `alembic check`: no new upgrade operations detected.
+- `alembic current --verbose`: `4d6e_mysql_guards (head)` on the independent working DB; `alembic check`: no new upgrade operations detected.
 - `node --check app/static/app.js`: passed.
 
 ### Workspace and migration diagnostic (November 22, 2026)
 
-- Draft 2 now has an independent local Git repository at `/home/roi/Documents/Projects/Dormie-Draft2`, created from a copy. The existing DS187 repository/history and Draft 1 were left intact; no remote was configured, and the new repository has not been staged, committed or pushed. Its `.gitignore` excludes environment secrets (while allowing `.env.example`), virtual environments, Python caches, local database/backup files and generated coverage data. Review `git status --short` in the new repository before any future staging.
-- A consistent SQLite online backup was created at `/tmp/dormie-pre-migration-backup.db`. The original database remains at revision `3c5d_integer_validation`; it was not upgraded.
-- A separate copy at `/tmp/dormie-migration-test.db` was successfully migrated to `4d6e_mysql_guards` (the sole head). On that copy, all seven domain-table counts matched before/after (resident 5, chore 4, chore_rating 20, week 6, availability 35, assignment 24, delegation 2), `integrity_check` returned `ok`, and `foreign_key_check` returned no violations. `alembic check` reported no new operations on the migrated copy.
-- The original DB upgrade remains pending owner approval. After approval, from the independent repo, set `DATABASE_URL` explicitly to the intended original DB before running `alembic upgrade head`; verify with `alembic current --verbose` and `alembic check`. Do not accidentally point the migration at a different working-directory-relative `dormie.db`.
-- Migration explanation: migration `4d6e_mysql_guards` is a no-op for SQLite but still must be recorded as current; the prior check failed because the original DB revision lagged one revision behind the head.
-- From `/home/roi/Documents/Projects/Dormie-Draft2`, the isolated copy reported current revision `4d6e_mysql_guards (head)` and `alembic check` passed. The regression suite from that independent checkout passed **42 tests** (one Starlette/httpx deprecation warning). Original `dormie.db` SHA-256 remained `6dba3955a38f3cca7330f957c4122bd058aef36cd1a760e946e5e5ece278804f`, still at `3c5d_integer_validation` with unchanged counts, confirming it was not modified.
-- Final setup: `/home/roi/Documents/Projects/Dormie-Draft2/dormie.db` is now a persistent consistent copy of the original, migrated to `4d6e_mysql_guards` and verified with all seven original row counts, SQLite integrity, foreign-key check, `alembic current` and `alembic check`. The original database and `/tmp/dormie-pre-migration-backup.db` remain preserved. Independent repository initial commit message: `Establish Dormie development baseline`; no remote/push. See `TEST_RESULTS.md` for exact counts and checks.
+- Git status: Draft 2 is the independent local repository `/home/roi/Documents/Projects/Dormie-Draft2`; its baseline commit is `a7e0e0e` (`Establish Dormie development baseline`). No remote is configured. Current P6-02 artwork/report changes are uncommitted. Draft 1 and DS187 history were preserved. `.gitignore` excludes environments, credentials, databases and caches.
+- Independent working database: `/home/roi/Documents/Projects/Dormie-Draft2/dormie.db` is at `4d6e_mysql_guards (head)` and has clean integrity/foreign-key checks and `alembic check`. Its row counts are resident 5, chore 4, chore_rating 20, week 6, availability 35, assignment 24, delegation 2. The source database at `/home/roi/Documents/Projects/DS187/Draft 2/dormie.db` remains at `3c5d_integer_validation`; `/tmp/dormie-pre-migration-backup.db` is preserved. P6-02 screenshot/login interactions did not change domain records.
 
-Latest visual captures are in `artifacts/`, especially `desktop-open.png`, `mobile-open.png`, `welcome-desktop.png`, and `welcome-mobile.png`. Browser tests emulate touch; they do not constitute physical-device or cross-browser testing.
+Latest P6-02 screenshots remain in `artifacts/P6-02/after/`. P6-01 before/after comparison screenshots are under `artifacts/P6-01/before/` and `artifacts/P6-01/after/`; the latter includes the six primary 1440×900 and 390×844 views plus 1024, 1023 and 320px reflow captures. Browser emulation does not constitute physical-device or cross-browser testing.
 
 ### UI polish phase handoff (November 2026)
 
-The follow-up request introduced `06 - UI Polish and Quality Assurance.md`, which prioritizes asset and visual refinement, motion, rules presentation, accessibility and a broader browser/viewport QA matrix. In the latest review turn, that specification and `Dormie - Codex Improvement Prompts.md` were located and partially inspected. No UI-polish implementation, complete review of all requested references, or new test run was completed in that turn. The results above are the previous baseline and must be rerun before claiming current verification. Start by reading all requirements in Part 6, reviewing all numbered specs and references, and inspecting current artifacts/source; then complete its phases in order. Do not treat the phase as done or the historic test counts as new results.
+The follow-up request introduced `06 - UI Polish and Quality Assurance.md`. P6-02 and P6-01 are complete; P6-03 motion, P6-04 cross-browser/device QA, P6-05 rules and P6-06 accessibility remain unfinished. The latest P6-01 verification recorded 42 pytest passes and 12 Chromium browser scenario groups, including 1024/1023 and 320px overflow/reflow checks. See `TEST_RESULTS.md` and `UI_POLISH_REPORT.md` for exact evidence and remaining visual limitations.
+
+### P6-02 artwork checkpoint (2026-11-22)
+
+P6-02 (character/environment art) and P6-01 (visual fidelity) are complete in the independent repository. P6-01 adds full-scene portrait/landscape welcome SVGs, a person access icon and an SVG interface icon sprite; refines desktop coverflow/panels and mobile sheet/date layout; and preserves the existing app workflows. No database or workload algorithm was modified. The P6-01 before/after captures are in `artifacts/P6-01/{before,after}/`. Latest tests: 12 browser scenario groups passed; pytest 42 passed in 8.87s; `node --check`, Python compilation and `git diff --check` passed. Remaining visual limitation: generated scenes are more geometric than the supplied painterly references; the exact additional art requirements are documented in `UI_POLISH_REPORT.md`. Do not begin P6-03 until the user approves the visual results.
 
 ## Known limitations and improvement opportunities
 

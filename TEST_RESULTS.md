@@ -33,13 +33,21 @@ Command:
 .venv/bin/python scripts/browser_check.py
 ```
 
-**Result: 12 scenario groups passed.** The script runs a disposable database and its own local server. It verifies desktop at 1440 × 900; breakpoint/resizing at 1024, 900, 768 and 390 widths; mobile at 390 × 844 with actual touch events; session identity during browsing; both status panels; keyboard, arrows and Escape; assignment completion; rating and availability updates; statistics and rules; chore creation; unrated generation failure and recovery; idempotent generation; delegation request/cancel/reject/accept; new-resident onboarding and account switching; recoverable network errors; rapid resident navigation; reduced motion; one-resident/empty-catalog states; and absence of uncaught browser JavaScript errors.
+**Latest P6-01 result: 12 scenario groups passed.** The script runs a disposable database and its own local server. It verifies desktop at 1440 × 900; dashboard resizing at 1024, 1023, 900, 768, 390 and 320 widths; welcome-screen reflow at 1024, 1023 and 320; mobile at 390 × 844 with actual touch events; session identity during browsing; both status panels; keyboard, arrows and Escape; assignment completion; rating and availability updates; statistics and rules; chore creation; unrated generation failure and recovery; idempotent generation; delegation request/cancel/reject/accept; new-resident onboarding and account switching; recoverable network errors; rapid resident navigation; reduced motion; one-resident/empty-catalog states; and absence of uncaught browser JavaScript errors.
 
-Screenshots are in `artifacts/`: `welcome-desktop.png`, `welcome-mobile.png`, `desktop-closed.png`, `desktop-open.png`, `mobile-closed.png`, `mobile-open.png`, and `statistics-desktop.png`. The script records its last result in `artifacts/browser-results.json` and server log in `artifacts/browser-server.log`.
+The browser harness's historical screenshots are in `artifacts/` and its last result/server log are `artifacts/browser-results.json` and `artifacts/browser-server.log`. P6-01 before/after screenshots are preserved in `artifacts/P6-01/before/` and `artifacts/P6-01/after/`; screenshots use the fixed demo week and deterministic test seed. Captures wait for image/font loading and existing transitions to settle.
 
 ## Limits
 
 The browser run used one headless Chromium installation and touch emulation, not a physical phone or tablet. Safari, Firefox, assistive technology and PostgreSQL were not tested. The app is configured for a single local server process. See DECISIONS.md for deployment and security boundaries.
+
+## P6-02 artwork regression verification (2026-11-22)
+
+- Regenerated local SVGs with `python scripts/create_assets.py`.
+- Latest `.venv/bin/pytest -q` rerun after the final screenshot refresh: **42 passed**, one non-failing Starlette/httpx deprecation warning (8.97s). The runner came from the existing Draft 2 Python 3.12 virtual environment; the working directory and imported application were the independent repository.
+- Latest browser check: **12 scenario groups passed** after the artwork update, including Chromium screenshots at 1440×900 and 390×844, carousel browsing, account isolation, mobile swipe and sheet drag, open/closed panels, and no uncaught browser errors.
+- `node --check app/static/app.js`: passed. No JavaScript or database code was modified for this artwork phase.
+- Latest actual-app captures use the persistent demo database/session without domain writes: Alex signed in, Bea selected in dashboard views, and the week of Nov 9, 2026. Assets finished loading before capture. The six files are in `artifacts/P6-02/after/`; prior sets remain in `capture-1-alex-selection/` and `capture-before-review-refresh/` subfolders. `ART_ASSETS.md` records the asset list and regeneration instructions.
 
 ## Independent working database setup
 

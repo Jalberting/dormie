@@ -1,6 +1,6 @@
 # Dormie implementation audit
 
-Audit date: 2026-11-22. This review covers the five supplied specifications, all reference images in `references/mobile/` and `references/desktop/`, the application source, relational schema/migrations, API and service behavior, and the desktop/mobile browser workflows.
+Audit date: 2026-11-22. This review covers the five supplied specifications, all reference images in `references/mobile/` and `references/desktop/`, the application source, relational schema/migrations, API and service behavior, and the desktop/mobile browser workflows. P6-01 visual refinements and P6-02 artwork are implemented; later P6 phases remain pending.
 
 ## Findings and corrections
 
@@ -10,7 +10,7 @@ Audit date: 2026-11-22. This review covers the five supplied specifications, all
 | Relational design (spec 02) | Seven domain tables are used. Foreign keys, unique and check constraints, active delegation guard, date consistency triggers and immutable assignment snapshots align with the documented model. No workload-history entity was added. | Migration upgrade/downgrade and re-upgrade are in the automated suite; SQLite foreign-key enforcement and cross-table date rules are tested. See portability limitation below. |
 | Business rules (spec 03) | Deterministic assignment ordering/tie-break, rating-based intensity, availability filtering, prior completed-week burden, unassigned warnings and explanation snapshots are covered. Original owner, current responsible resident and completed points remain distinct under delegation. | Tests cover deterministic retries, zero ratings, missing/unavailable candidates, historical windows, idempotence, concurrent generation, delegation lifecycle and completion races. Added rejection of rating writes to retired chores; this was a real API-only gap found during audit. |
 | Workflow and UI (spec 04) | Registration/login, onboarding, weekday availability, chore ratings, generation, completion, delegation, personal/group summaries, rules, account switching, and error/success/empty states are implemented. Browsing the resident carousel changes the viewed profile, never the authenticated identity. | Browser suite exercises all major paths, including mobile gesture interactions and desktop keyboard/panels. Rules remain read-only pending dorm approval, as documented. |
-| Seed, testing and delivery (spec 05) | Demonstration data and accounts are reproducible; test and demo instructions are documented. | Final pytest run: **41 passed**. Browser walkthrough: **12 scenario groups passed**. See `TEST_RESULTS.md`. |
+| Seed, testing and delivery (spec 05) | Demonstration data and accounts are reproducible; test and demo instructions are documented. | Latest pytest run: **42 passed**. Browser walkthrough: **12 scenario groups passed**. See `TEST_RESULTS.md`. |
 | Visual references | The palette, game-style welcome, compact navigation, illustrated room, consistent resident sprites, desktop coverflow and paired panels, and mobile character/bottom-sheet presentation are present. | Mobile swipe and sheet drag are separated by gesture region/axis; arrow and accessible expand/collapse controls are also present. Screenshots are captured at 1440 × 900 and 390 × 844, plus the responsive breakpoint set. |
 
 ## Audit fixes
@@ -29,10 +29,12 @@ Audit date: 2026-11-22. This review covers the five supplied specifications, all
 
 ## Artifacts
 
-Rendered views are under `artifacts/`: `welcome-desktop.png`, `welcome-mobile.png`, `desktop-closed.png`, `desktop-open.png`, `mobile-closed.png`, `mobile-open.png`, and `statistics-desktop.png`. Browser scenario results are in `artifacts/browser-results.json`; exact commands and test details are in `TEST_RESULTS.md`.
+P6-01 before/after captures are under `artifacts/P6-01/{before,after}/`; the after set includes six required 1440×900/390×844 screens and additional 1024, 1023 and 320px reflow images. Welcome art now fills portrait and landscape compositions, and the dashboard uses the revised coverflow/panel/sheet hierarchy and local SVG icons. Browser checks report no horizontal overflow at 1024/1023 and 320px. The original art remains more geometric than painterly references; see `UI_POLISH_REPORT.md` for exact remaining asset requirements.
 
 ## Independent repository and database setup (2026-11-22)
 
 Draft 2 is now prepared as an independent local repository at `/home/roi/Documents/Projects/Dormie-Draft2`. Draft 1 and the DS187 Git history were preserved. The reviewed initial commit is `Establish Dormie development baseline`; no remote was configured or push performed. The project `.gitignore` excludes secrets/environment files (except `.env.example`), local databases/backups, virtual environments, Python caches and coverage output.
 
 The independent repository has its own persistent `dormie.db`, copied consistently from the original database and migrated to `4d6e_mysql_guards`. All seven domain tables and row counts were preserved (5, 4, 20, 6, 35, 24, 2); integrity and foreign-key checks pass, and Alembic check is clean. The original Draft 2 database and the pre-migration backup remain unchanged. Regression suite: 42 passed, one non-failing Starlette/httpx deprecation warning. The original database was not upgraded.
+
+P6-02 assets are generated locally by `scripts/create_assets.py` and use the established resident fallback. P6-01 added locally generated portrait/landscape welcome scenes and a local SVG icon sprite. Latest verification: 12 Chromium browser scenario groups and 42 pytest tests passed; see `TEST_RESULTS.md`. P6-01 and P6-02 are complete; P6-03 and later phases have not begun.
