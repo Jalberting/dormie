@@ -4,7 +4,7 @@ A local-first dormitory chore manager with a pixel-art common room, resident car
 
 ## Install and run
 
-Requires **Python 3.12+, Node.js 22.12+**, and **MySQL 8.0.16+** for the MySQL setup below. SQLite also works for local demos and tests.
+Requires **Python 3.12+, Node.js 22.12+**, and **MySQL 8.0.16+**. The application uses MySQL; SQLite is used only for isolated automated tests.
 
 Build the React frontend from the project directory before starting FastAPI.
 
@@ -15,14 +15,19 @@ npm --prefix frontend run build
 
 FastAPI serves the React build, artwork, and API from the same origin. Restart FastAPI if it was already running before the first build.
 
-For frontend development, keep FastAPI on port 8000 and run `npm --prefix frontend run dev` in another terminal. Open `http://127.0.0.1:5173` for hot reload. See the [architecture](docs/ARCHITECTURE.md) for the request flow and phpMyAdmin setup.
+For frontend development, keep FastAPI on port 8000 and run `npm --prefix frontend run dev` in another terminal. Open `http://127.0.0.1:5173` for hot reload.
 
-First, open MySQL as an administrator (`mysql -u root -p`) and create the database and local application user. Replace the example password:
+Import the SQL setup file once into a new MySQL schema. It creates the schema and tables and preserves the current resident, chore, and assignment data from the former local database:
+
+```bash
+mysql -u root -p < dormie.sql
+```
+
+Create the local application user in MySQL as an administrator. Use the same password in `DATABASE_URL` below:
 
 ```sql
-CREATE DATABASE dormie CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
-CREATE USER 'dormie'@'localhost' IDENTIFIED BY 'replace-me';
-GRANT ALL PRIVILEGES ON dormie.* TO 'dormie'@'localhost';
+CREATE USER 'dormie'@'127.0.0.1' IDENTIFIED BY 'replace-me';
+GRANT ALL PRIVILEGES ON dormie.* TO 'dormie'@'127.0.0.1';
 ```
 
 Then run from this project directory:
@@ -34,11 +39,10 @@ source .venv/bin/activate
 python -m pip install -r requirements.lock.txt
 export DATABASE_URL='mysql+pymysql://dormie:replace-me@127.0.0.1:3306/dormie?charset=utf8mb4'
 python -m alembic upgrade head
-python -m app.seed
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Use your actual password in the URL; URL-encode special characters in the username/password. Set `DATABASE_URL` in each terminal that runs the application or migrations. `.env.example` is a reference; `.env` files are **not automatically loaded**. Without `DATABASE_URL`, the app retains its SQLite fallback (`dormie.db`). Existing SQLite data is not copied to MySQL; the seed creates a fresh demo and preserves an already populated database.
+The SQL snapshot includes current resident data and password hashes; keep it private if the database contains real residents. Use your actual password in the URL and URL-encode special characters. Set `DATABASE_URL` in each terminal that runs the application or migrations. `.env.example` is a reference; `.env` files are **not automatically loaded**. The app defaults to the local MySQL URL shown above; override it with your password.
 
 Open **http://127.0.0.1:8000**; API documentation is at **http://127.0.0.1:8000/docs**. Stop with Ctrl+C. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1` and set the URL with `$env:DATABASE_URL = 'mysql+pymysql://...'`.
 
@@ -55,18 +59,9 @@ DESCRIBE resident;
 SELECT resident_id, name, username FROM resident;
 ```
 
-Always create the MySQL schema through Alembic, not `Base.metadata.create_all()`: migrations install the generated-column unique index, date/history triggers, and `app_write_lock` infrastructure table. This row serializes application writes transactionally, including generation and delegation/completion races. MySQL uses InnoDB, strict SQL mode, and READ COMMITTED isolation. Keep MySQL's strict SQL mode enabled. MySQL coerces fractional inputs stored in INT columns; the API rejects non-integer ratings/weekdays before storage (the SQLite-only raw fractional-value test is skipped on MySQL). Seven domain tables remain, plus Alembic version tracking and the write-lock table.
+The initial `dormie.sql` snapshot was generated from the Alembic migrations. Use Alembic for later schema updates, not `Base.metadata.create_all()`: migrations install the generated-column unique index, date/history triggers, and `app_write_lock` infrastructure table. This row serializes application writes transactionally, including generation and delegation/completion races. MySQL uses InnoDB, strict SQL mode, and READ COMMITTED isolation. Keep MySQL's strict SQL mode enabled. MySQL coerces fractional inputs stored in INT columns; the API rejects non-integer ratings/weekdays before storage (the SQLite-only raw fractional-value test is skipped on MySQL). Seven domain tables remain, plus Alembic version tracking and the write-lock table.
 
 Set `SECRET_KEY` to a random secret for stable sessions across restarts. Without it, restarting signs everyone out. Set `COOKIE_SECURE=1` only behind HTTPS.
-
-SQLite remains available for local tests or an isolated demo:
-
-```bash
-export DATABASE_URL=sqlite:///./classroom-demo.db
-python -m alembic upgrade head
-python -m app.seed
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
 
 ## Demonstration accounts
 
@@ -80,17 +75,6 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 The seed uses the fixed **November 9–15, 2026** demonstration week and four earlier completed weeks (October 12–November 8). Seeded ratings are exactly those specified in Part 5: Sweep floor 2.00, Wash dishes 3.00, Clean bathroom 4.50, Mop floor 3.50.
 
 The UI defaults to the actual current Monday in Asia/Manila. **Choose November 9, 2026 in the week picker to inspect the fixed demo.** It is deliberately not presented as the current week. The seed command is non-destructive and does nothing if any resident already exists.
-
-For a fresh, isolated classroom dataset, choose a new database filename instead of deleting existing work:
-
-```bash
-export DATABASE_URL=sqlite:///./classroom-demo.db
-python -m alembic upgrade head
-python -m app.seed
-python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Choose an unused filename; seeding preserves an already populated database.
 
 ## Classroom demonstration (10–15 minutes)
 
@@ -132,13 +116,14 @@ npm --prefix frontend run build
 python scripts/browser_check.py
 ```
 
-If Google Chrome or Chromium is installed, the script uses it automatically. Set `CHROME_PATH` to select another compatible executable. Otherwise it uses Playwright’s installed Chromium. The script launches its own server on a free loopback port, migrates and seeds a temporary database, executes workflows, saves screenshots/results to `artifacts/`, and stops its server. **It does not alter `dormie.db`.**
+If Google Chrome or Chromium is installed, the script uses it automatically. Set `CHROME_PATH` to select another compatible executable. Otherwise it uses Playwright’s installed Chromium. The script launches its own server on a free loopback port, migrates and seeds a temporary SQLite database, executes workflows, saves screenshots/results to `artifacts/`, and stops its server. **It does not alter the configured MySQL database.**
 
-See [TEST_RESULTS.md](TEST_RESULTS.md) for executed results and [docs/BROWSER_CHECKLIST.md](docs/BROWSER_CHECKLIST.md) for repeatable manual checks. Browser verification uses Chromium emulation; physical touchscreen devices and other browser engines require separate validation.
+Browser verification uses Chromium emulation; physical touchscreen devices and other browser engines require separate validation.
 
 ## Project map
 
 - `frontend/`: React and Vite source, with shared styling and artwork served by FastAPI.
+- `dormie.sql`: MySQL schema and local data snapshot for initial setup.
 - `app/models/`: seven SQLAlchemy domain models and relational constraints.
 - `alembic/versions/`: explicit schema migration and SQLite cross-table due-date guards.
 - `app/services/`: authentication, scoring, allocator, responsibility resolution, delegation/completion, reporting queries.
@@ -148,7 +133,6 @@ See [TEST_RESULTS.md](TEST_RESULTS.md) for executed results and [docs/BROWSER_CH
 - `tests/`: temporary-database service/API, migration and concurrency tests.
 - `scripts/create_assets.py`: reproducible original pixel artwork source.
 - `scripts/browser_check.py`: isolated browser walkthrough and screenshots.
-- `DECISIONS.md`: calendar, fairness, persistence, security and scope decisions.
 
 ## Main API surface
 
@@ -164,6 +148,6 @@ For authenticated writes, copy the CSRF token returned by `GET /api/me` into the
 
 ## Scope
 
-One dormitory, resident-only access, weekly chores, weekday availability, self-reported completion, and static unapproved rules. No admin roles, room database, timetables, durations, XP, photo verification, notifications table, or workload-history table. See [DECISIONS.md](DECISIONS.md) for remaining limitations.
+One dormitory, resident-only access, weekly chores, weekday availability, self-reported completion, and static unapproved rules. No admin roles, room database, timetables, durations, XP, photo verification, notifications table, or workload-history table.
 
 MySQL implementation references: [SQLAlchemy MySQL dialect](https://docs.sqlalchemy.org/en/20/dialects/mysql.html), [generated columns](https://dev.mysql.com/doc/refman/8.4/en/create-table-generated-columns.html), and [unique indexes](https://dev.mysql.com/doc/refman/8.4/en/create-index.html).

@@ -1,14 +1,47 @@
-.welcome-account img { display: block; }
-.auth-form > a:last-child { display: inline-block; margin-top: 1rem; }
-.rating-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-.setup-actions { margin-top: 1.5rem; }
-.assignment-controls { flex-wrap: wrap; gap: 1rem; }
-.assignment-controls + .notice { margin-top: 1rem; }
-.rationale { display: grid; grid-template-columns: 1fr auto; gap: .5rem 1rem; }
-.rationale dd { margin: 0; text-align: right; }
-.stage { touch-action: pan-y; }
-.week-strip-control { align-items: end; gap: 12px; }
-.week-days { display: grid; grid-template-columns: repeat(7, minmax(30px, 1fr)); gap: 5px; }
+.welcome-account img {
+  display: block;
+}
+.auth-form > a:last-child {
+  display: inline-block;
+  margin-top: 1rem;
+}
+.rating-fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.setup-actions {
+  margin-top: 1.5rem;
+}
+.assignment-controls {
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.assignment-controls + .notice {
+  margin-top: 1rem;
+}
+.rationale {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.5rem 1rem;
+}
+.rationale dd {
+  margin: 0;
+  text-align: right;
+}
+.stage {
+  touch-action: pan-y;
+}
+.week-strip-control {
+  align-items: end;
+  gap: 12px;
+}
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(30px, 1fr));
+  gap: 5px;
+}
 .week-day {
   min-width: 30px;
   display: grid;
@@ -19,12 +52,35 @@
   background: #e9ddc8;
   color: #625746;
 }
-.week-day span { font-size: .62rem; font-weight: 700; text-transform: uppercase; }
-.week-day strong { font-size: .82rem; font-variant-numeric: tabular-nums; }
-.week-change { width: 112px; gap: 4px; font-size: .62rem !important; }
-.week-change input { width: 112px !important; min-height: 32px !important; padding: 4px 6px !important; font-size: .7rem !important; }
-.week-day.week-start { box-shadow: inset 0 -2px #607647; }
+.week-day span {
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.week-day strong {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+.week-change {
+  width: 112px;
+  gap: 4px;
+  font-size: 0.62rem !important;
+}
+.week-change input {
+  width: 112px !important;
+  min-height: 32px !important;
+  padding: 4px 6px !important;
+  font-size: 0.7rem !important;
+}
+.week-day.week-start {
+  box-shadow: inset 0 -2px #607647;
+}
 @media (max-width: 1023px) {
-  .dashboard-top .stage-caption { display: none; }
-  .sheet-header, .sheet-handle { touch-action: none; }
+  .dashboard-top .stage-caption {
+    display: none;
+  }
+  .sheet-header,
+  .sheet-handle {
+    touch-action: none;
+  }
 }
