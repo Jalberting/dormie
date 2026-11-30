@@ -3,15 +3,16 @@ import secrets
 from pathlib import Path
 from urllib.parse import urlparse
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi.templating import Jinja2Templates
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.middleware.sessions import SessionMiddleware
 from app.api.routes import router
 
 ROOT = Path(__file__).parent
+REACT_BUILD = ROOT.parent / 'frontend' / 'dist'
+REACT_READY = (REACT_BUILD / 'index.html').is_file() and (REACT_BUILD / 'react-assets').is_dir()
 app = FastAPI(title='Dormie', version='1.0.0')
 app.add_middleware(SessionMiddleware, secret_key=os.getenv('SECRET_KEY') or secrets.token_hex(32), session_cookie='dormie_session', same_site='strict', https_only=os.getenv('COOKIE_SECURE') == '1', max_age=86400)
 
@@ -48,11 +49,17 @@ async def invalid(request, error):
 
 app.include_router(router)
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
-templates = Jinja2Templates(directory=ROOT / 'templates')
+if REACT_READY:
+    app.mount('/react-assets', StaticFiles(directory=REACT_BUILD / 'react-assets'), name='react-assets')
 
 @app.get('/')
-async def index(request: Request):
-    return templates.TemplateResponse(request=request, name='index.html')
+async def index():
+    if REACT_READY:
+        return FileResponse(REACT_BUILD / 'index.html', headers={'Cache-Control': 'no-cache'})
+    return JSONResponse(
+        {'detail': 'Build Dormie with npm --prefix frontend run build, then restart FastAPI.'},
+        status_code=503,
+    )
 
 @app.get('/health')
 def health():

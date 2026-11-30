@@ -4,7 +4,18 @@ A local-first dormitory chore manager with a pixel-art common room, resident car
 
 ## Install and run
 
-Requires **Python 3.12+ and MySQL 8.0.16+** (MySQL 8.4 recommended). No Node build is needed.
+Requires **Python 3.12+, Node.js 22.12+**, and **MySQL 8.0.16+** for the MySQL setup below. SQLite also works for local demos and tests.
+
+Build the React frontend from the project directory before starting FastAPI.
+
+```bash
+npm --prefix frontend ci
+npm --prefix frontend run build
+```
+
+FastAPI serves the React build, artwork, and API from the same origin. Restart FastAPI if it was already running before the first build.
+
+For frontend development, keep FastAPI on port 8000 and run `npm --prefix frontend run dev` in another terminal. Open `http://127.0.0.1:5173` for hot reload. See the [architecture](docs/ARCHITECTURE.md) for the request flow and phpMyAdmin setup.
 
 First, open MySQL as an administrator (`mysql -u root -p`) and create the database and local application user. Replace the example password:
 
@@ -117,6 +128,7 @@ Run the browser suite (optional development dependency):
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m playwright install chromium
+npm --prefix frontend run build
 python scripts/browser_check.py
 ```
 
@@ -126,11 +138,11 @@ See [TEST_RESULTS.md](TEST_RESULTS.md) for executed results and [docs/BROWSER_CH
 
 ## Project map
 
+- `frontend/`: React and Vite source, with shared styling and artwork served by FastAPI.
 - `app/models/`: seven SQLAlchemy domain models and relational constraints.
 - `alembic/versions/`: explicit schema migration and SQLite cross-table due-date guards.
 - `app/services/`: authentication, scoring, allocator, responsibility resolution, delegation/completion, reporting queries.
 - `app/api/`: Pydantic inputs and protected API routes.
-- `app/templates/index.html`: Jinja2 document shell.
 - `app/static/`: responsive CSS, vanilla JavaScript, separate original SVG artwork.
 - `app/seed.py`: deterministic, non-destructive classroom data.
 - `tests/`: temporary-database service/API, migration and concurrency tests.

@@ -93,9 +93,18 @@ def test_inactive_login_blocked(client,populated):
     assert client.post('/api/auth/login',json={'username':'alex','password':'Dormie2026!'}).status_code==401
 
 def test_rendered_page_and_assets(client):
-    assert client.get('/').status_code==200
-    assert 'Dormie' in client.get('/').text
-    assert client.get('/static/app.js').status_code==200
+    from app.main import REACT_READY
+
+    page = client.get('/')
+    if REACT_READY:
+        assert page.status_code == 200
+        assert 'Dormie' in page.text
+        asset = page.text.split('src="/react-assets/', 1)[1].split('"', 1)[0]
+        assert client.get('/react-assets/' + asset).status_code == 200
+    else:
+        assert page.status_code == 503
+        assert 'npm --prefix frontend run build' in page.json()['detail']
+    assert client.get('/static/style.css').status_code == 200
     assert client.get('/static/assets/resident-0.svg').status_code==200
 
 

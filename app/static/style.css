@@ -155,6 +155,9 @@ button{border-radius:9px}button.primary,.primary{box-shadow:0 3px 0 #354d2b}
  .dashboard.details-open .stage-bottom .dots{display:none}
  .dashboard.details-open .carousel-arrow{top:18%}
  .mobile-nav{height:62px}
+ .character.neighbor-left{transform:translateX(-145px) scale(.72) rotateY(18deg);visibility:visible;opacity:.92}
+ .character.neighbor-right{transform:translateX(145px) scale(.72) rotateY(-18deg);visibility:visible;opacity:.92}
+ .character.far{transform:translateX(240px) scale(.56) rotateY(-24deg);visibility:visible;opacity:.72}
 }
 @media(max-width:420px){
  .topbar{height:64px;padding:0 9px;gap:5px}
@@ -173,6 +176,9 @@ button{border-radius:9px}button.primary,.primary{box-shadow:0 3px 0 #354d2b}
  .dashboard.details-open .stage-bottom{display:none}
  .dashboard.details-open .carousel-arrow{top:19%}
  .mobile-sheet{height:218px}
+ .character.neighbor-left{transform:translateX(-132px) scale(.67) rotateY(16deg)}
+ .character.neighbor-right{transform:translateX(132px) scale(.67) rotateY(-16deg)}
+ .character.far{transform:translateX(210px) scale(.5) rotateY(-22deg)}
  .sheet-header{padding-left:14px;padding-right:14px}
  .sheet-scroll{padding-left:14px;padding-right:14px}
  .sheet-summary{gap:5px}

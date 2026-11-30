@@ -1,0 +1,124 @@
+import { useState } from 'react';
+import { Badge, days, dateText, Form, Modal, Page, points, timeText, WeekPicker } from './ui';
+
+export function Task({ task, me, open, readOnly = false }) {
+  return <article className="task">
+    <div className="row"><h3>{task.name}</h3><Badge status={task.status} /></div>
+    <p>{dateText(task.due_date)} · {points(task.workload_points)} pts</p>
+    <p>Responsible resident <strong>{task.responsible_name}</strong>
+      {task.responsible_id !== task.resident_id && <><br />Originally assigned to {task.original_name}</>}
+    </p>
+    {task.completed_at && <p>Completed {timeText(task.completed_at)} · Manila</p>}
+    <div className="actions">
+      <button className="small" onClick={() => open(task, 'details', readOnly)}>Details</button>
+      {!readOnly && task.status === 'pending' && task.responsible_id === me.resident_id &&
+        <button className="small primary" onClick={() => open(task, 'complete')}>Mark as complete</button>}
+    </div>
+  </article>;
+}
+
+export function Assignments({ data, me, week, onWeek, write, open }) {
+  const [mine, setMine] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [result, setResult] = useState(null);
+  const tasks = data.filter(task => !mine || task.responsible_id === me.resident_id);
+
+  return <Page title="Weekly assignments" extra={<WeekPicker week={week} onWeek={onWeek} />}>
+    <section className="card">
+      <div className="row assignment-controls">
+        <div className="pill-tabs">
+          <button className={mine ? '' : 'active'} aria-pressed={!mine} onClick={() => setMine(false)}>All chores</button>
+          <button className={mine ? 'active' : ''} aria-pressed={mine} onClick={() => setMine(true)}>My chores</button>
+        </div>
+        {week >= me.current_week
+          ? <button className="primary" onClick={() => setConfirm(true)}>Generate assignments</button>
+          : <span className="badge">Past week</span>}
+      </div>
+      {result?.week === week && <div id="generation-notice" className="notice" role="status">
+        {result.created.length} new assignments · {result.existing_count} existing assignments kept.
+        {result.warnings.length > 0 && <ul>{result.warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>}
+      </div>}
+      {tasks.length ? tasks.map(task => <Task key={task.assignment_id} task={task} me={me} open={open} />)
+        : <p className="empty">No assignments to show for this week.</p>}
+    </section>
+    {confirm && <Modal title="Generate this week’s assignments?" onClose={() => setConfirm(false)}>
+      <Form label="Confirm" onSave={async () => {
+        const generated = await write('/weeks/generate', 'POST', { start_date: week });
+        setResult({ ...generated, week });
+        setConfirm(false);
+      }}><p>Generate missing chores for the week beginning {dateText(week)}.</p></Form>
+    </Modal>}
+  </Page>;
+}
+
+export function TaskDialog({ task, mode, readOnly, me, request, write, setMode, close }) {
+  const [substitutes, setSubstitutes] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+  const path = '/assignments/' + task.assignment_id;
+  const canComplete = !readOnly && task.status === 'pending' && task.responsible_id === me.resident_id;
+  const canDelegate = !readOnly && task.status === 'pending' && task.resident_id === me.resident_id && !task.delegation_status;
+  const rationale = task.rationale;
+
+  async function getSubstitutes() {
+    setLoading(true);
+    setError('');
+    try {
+      setSubstitutes(await request(path + '/substitutes'));
+      setMode('delegate');
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <Modal title={mode === 'complete' ? 'Mark this chore as completed?' : mode === 'delegate' ? 'Request a substitute' : task.name} onClose={close}>
+    {mode === 'complete' && <Form label="Confirm" onSave={async () => {
+      await write(path + '/complete', 'POST');
+      close();
+    }}><p>{task.name} · {points(task.workload_points)} points. Completion also cancels any pending substitute request.</p></Form>}
+    {mode === 'delegate' && (substitutes?.length ? <Form label="Send request" onSave={async data => {
+      await write(path + '/delegations', 'POST', {
+        substitute_resident_id: Number(data.get('substitute')), reason: data.get('reason'),
+      });
+      close();
+    }}>
+      <p>Responsibility stays with you until the substitute accepts.</p>
+      <label>Available resident<select name="substitute">
+        {substitutes.map(person => <option key={person.resident_id} value={person.resident_id}>{person.name} · {points(person.points)} pts this week</option>)}
+      </select></label>
+      <label>Reason<textarea name="reason" maxLength={1000} required /></label>
+    </Form> : <p className="empty">No substitutes are available on the due day.</p>)}
+    {mode === 'details' && <>
+      <p>{task.description}</p>
+      <div className="row"><Badge status={task.status} /><strong>{points(task.workload_points)} frozen pts</strong></div>
+      <p>Due {dateText(task.due_date)}<br />Originally assigned to {task.original_name}<br />Responsible resident {task.responsible_name}</p>
+      {task.completed_at && <p>Completed {timeText(task.completed_at)} · Manila</p>}
+      {task.delegation_status && <p>Delegation <Badge status={task.delegation_status} /></p>}
+      {rationale && <details>
+        <summary>Why this assignment?</summary>
+        <p>{rationale.basis}</p>
+        <dl className="rationale">
+          <dt>Collective intensity</dt><dd>{points(rationale.score)} ({rationale.rating_count} ratings)</dd>
+          <dt>Available on</dt><dd>{days[rationale.available_weekday - 1]}</dd>
+          <dt>Historical average</dt><dd>{points(rationale.historical_average)}</dd>
+          <dt>Planned points before allocation</dt><dd>{points(rationale.planned_before)}</dd>
+          <dt>Adjusted burden</dt><dd>{points(rationale.adjusted_burden)}</dd>
+          <dt>History weeks</dt><dd>{rationale.history_weeks.map(dateText).join(', ') || 'None'}</dd>
+        </dl>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Eligible resident ID</th><th>Burden</th><th>Chores</th></tr></thead>
+          <tbody>{rationale.candidates.map(candidate => <tr key={candidate.resident_id}>
+            <td>{candidate.resident_id}</td><td>{points(candidate.burden)}</td><td>{candidate.current_chores}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </details>}
+      {error && <p role="alert" className="form-error">{error}</p>}
+      <div className="actions">
+        {canComplete && <button className="primary" onClick={() => setMode('complete')}>Mark as complete</button>}
+        {canDelegate && <button onClick={getSubstitutes} disabled={loading}>Request substitute</button>}
+      </div>
+    </>}
+  </Modal>;
+}

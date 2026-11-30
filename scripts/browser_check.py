@@ -1,5 +1,6 @@
 """Repeatable end-to-end QA. Owns a temporary DB/server; never mutates dormie.db."""
 from pathlib import Path
+from contextlib import closing
 import json
 import os
 import shutil
@@ -13,6 +14,8 @@ import urllib.request
 from playwright.sync_api import sync_playwright, expect
 
 ROOT=Path(__file__).resolve().parents[1]
+if not (ROOT/'frontend'/'dist'/'index.html').is_file():
+    raise SystemExit('Build React first with npm --prefix frontend run build.')
 OUT=ROOT/'artifacts'
 OUT.mkdir(exist_ok=True)
 results=[]
@@ -33,11 +36,11 @@ def navigate(page,hash):
     expect(page.locator('#main')).not_to_have_class('loading')
 
 def select_week(page,week='2026-11-09'):
-    page.locator('[data-week]').fill(week)
-    page.locator('[data-week]').press('Tab')
-    expect(page.locator('[data-week]')).to_have_value(week)
+    page.locator('input[type=date]').fill(week)
+    page.locator('input[type=date]').press('Tab')
+    expect(page.locator('input[type=date]')).to_have_value(week)
     expect(page.locator('.dashboard[aria-busy=true]')).to_have_count(0)
-    page.locator('[data-week]').evaluate('(el)=>el.blur()')
+    page.locator('input[type=date]').evaluate('(el)=>el.blur()')
 
 def no_overflow(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'Horizontal overflow'
@@ -98,7 +101,19 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
                 expect(page.get_by_role('button',name='START',exact=True)).to_be_visible()
                 capture(page,OUT/f'welcome-{width}.png')
             page.set_viewport_size({'width':1440,'height':900})
-            login(page,base)
+            page.locator('.welcome-account').click()
+            page.get_by_label('Username',exact=True).fill('alex')
+            page.get_by_label('Password',exact=True).fill('wrong-password')
+            page.get_by_role('button',name='Log in',exact=True).click()
+            expect(page.get_by_role('alert')).to_be_visible()
+            expect(page).to_have_url(base+'/#login')
+            expect(page.locator('#resident-usernames option[value=alex]')).to_have_count(1)
+            page.get_by_label('Password',exact=True).fill('Dormie2026!')
+            page.get_by_role('button',name='Log in',exact=True).click()
+            expect(page.locator('.dashboard')).to_be_visible()
+            page.reload()
+            expect(page.locator('.dashboard')).to_be_visible()
+            passed('Account icon, login error and retry, resident suggestions, and session refresh')
             expect(page.locator('.character.selected .nameplate')).to_have_text('Alex')
             expect(page.locator('.status-left')).not_to_be_visible()
             select_week(page)
@@ -131,7 +146,7 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             for width in [1024,1023,900,768,390,320]:
                 page.set_viewport_size({'width':width,'height':844})
                 no_overflow(page)
-                expect(page.locator('[data-week]')).to_have_value('2026-11-09')
+                expect(page.locator('input[type=date]')).to_have_value('2026-11-09')
                 expect(page.locator('.character.selected .nameplate')).to_have_text('Carlo')
                 expect(page.locator('.dashboard')).to_have_class('dashboard details-open')
                 if width in [1024,1023,320]:capture(page,OUT/f'dashboard-open-{width}.png')
@@ -163,20 +178,20 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(page.get_by_role('checkbox',name='Tuesday available')).to_be_checked()
             passed('Rating upsert updates collective mean; recurring availability saves and reloads')
             navigate(page,'statistics')
-            page.locator('[data-stat=range]').select_option('four_week')
+            page.get_by_role('combobox', name='Period', exact=True).select_option('four_week')
             expect(page.locator('caption')).to_contain_text('Previous 4')
-            page.locator('[data-stat=metric]').select_option('completed')
-            page.locator('[data-stat=person]').select_option('1')
+            page.get_by_role('combobox', name='Chart metric', exact=True).select_option('completed')
+            page.get_by_role('combobox', name='Resident', exact=True).select_option('1')
             expect(page.locator('tbody tr')).to_have_count(1)
             capture(page,OUT/'statistics-desktop.png')
             navigate(page,'rules')
             page.get_by_text('Quiet hours',exact=True).click()
-            expect(page.locator('details[open]')).to_contain_text('Rules pending approval')
+            expect(page.locator('details[open]')).to_contain_text('Policy pending approval')
             capture(page,OUT/'p6-01-rules-desktop.png')
             passed('Statistics period/metric/resident filters and read-only rules accordion work')
             # A new shared chore starts unrated; generation blocks without partial creation.
             navigate(page,'chores')
-            page.get_by_role('button',name='+ Add chore',exact=True).click()
+            page.get_by_role('button',name='Add chore',exact=True).click()
             page.get_by_label('Chore name',exact=True).fill('Tidy study table')
             page.get_by_label('Description',exact=True).fill('Return shared books and wipe the table.')
             page.get_by_role('button',name='Save chore',exact=True).click()
@@ -211,7 +226,7 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             select_week(phone)
             expect(phone.locator('.mobile-sheet')).to_be_visible()
             expect(phone.locator('.sheet-scroll')).to_have_attribute('tabindex','0')
-            expect(phone.locator('.dashboard')).to_have_class('dashboard ')
+            expect(phone.locator('.dashboard')).to_have_class('dashboard')
             capture(phone,OUT/'mobile-closed.png')
             touch_swipe(phone,(270,350),(110,350))
             expect(phone.locator('.character.selected .nameplate')).to_have_text('Bea')
@@ -220,7 +235,6 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             x,y=handle['x']+handle['width']/2,handle['y']+handle['height']/2
             touch_swipe(phone,(x,y),(x,y-130))
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
-            assert phone.locator('.character.selected').evaluate('(el)=>el.style.viewTransitionName').startswith('resident-')
             capture(phone,OUT/'mobile-open.png')
             # Scroll sheet body without collapsing/browsing.
             scroll=phone.locator('.sheet-scroll')
@@ -235,14 +249,14 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
             handle=phone.locator('.sheet-handle').bounding_box();x,y=handle['x']+100,handle['y']+12
             touch_swipe(phone,(x,y),(x,y+130))
-            expect(phone.locator('.dashboard')).to_have_class('dashboard ')
+            expect(phone.locator('.dashboard')).to_have_class('dashboard')
             phone.get_by_role('button',name='Expand details',exact=False).click()
             expect(phone.locator('.dashboard')).to_have_class('dashboard details-open')
             phone.get_by_role('button',name='Collapse',exact=False).click()
             no_overflow(phone)
             handle=phone.locator('.sheet-handle').bounding_box();x,y=handle['x']+handle['width']/2,handle['y']+handle['height']/2
             touch_cancel(phone,(x,y),(x,y-80))
-            expect(phone.locator('.dashboard')).to_have_class('dashboard ')
+            expect(phone.locator('.dashboard')).to_have_class('dashboard')
             assert phone.locator('.mobile-sheet').evaluate('(el)=>el.style.height')==''
             phone.emulate_media(reduced_motion='reduce')
             assert phone.locator('.character.selected').evaluate('(el)=>getComputedStyle(el).transitionDuration')=='0s'
@@ -254,8 +268,8 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             def request_substitute():
                 dish.get_by_role('button',name='Details',exact=True).click()
                 bea.get_by_role('button',name='Request substitute',exact=True).click()
-                expect(bea.locator('[data-form=delegation]')).to_be_visible()
-                bea.get_by_label('Available resident',exact=True).select_option('1')
+                expect(bea.get_by_role('dialog', name='Request a substitute')).to_be_visible()
+                bea.get_by_role('combobox',name='Available resident',exact=True).select_option('1')
                 bea.get_by_label('Reason',exact=True).fill('Browser demo study commitment')
                 bea.get_by_role('button',name='Send request',exact=True).click()
                 expect(bea.locator('dialog')).not_to_be_visible()
@@ -271,27 +285,39 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             incoming=page.locator('article.task').filter(has_text='Browser demo study commitment').filter(has=page.get_by_role('button',name='Accept',exact=True))
             incoming.get_by_role('button',name='Accept',exact=True).click();page.get_by_role('button',name='Confirm',exact=True).click()
             expect(page.locator('article.task').filter(has_text='Browser demo study commitment').filter(has_text='Accepted')).to_have_count(1)
-            passed('Delegation end-to-end: request, cancel, request again, reject, request again, accept; preserved history')
+            navigate(page,'assignments')
+            select_week(page)
+            transferred = page.locator('article.task').filter(has=page.get_by_role('heading',name='Wash dishes',exact=True))
+            transferred.get_by_role('button',name='Mark as complete',exact=True).click()
+            page.get_by_role('button',name='Confirm',exact=True).click()
+            expect(transferred).to_contain_text('Completed')
+            passed('Delegation end-to-end: request, cancel, reject, accept, and complete as the substitute')
             # Fresh-account onboarding and safe error recovery.
             newcomer=browser.new_context(viewport={'width':390,'height':844}).new_page()
-            newcomer.goto(base+'/#signup')
+            newcomer.goto(base)
+            newcomer.get_by_role('button',name='START',exact=True).click()
+            newcomer.get_by_role('link',name='Create an account',exact=True).click()
             newcomer.get_by_label('Full name',exact=True).fill('Eli')
             newcomer.get_by_label('Username',exact=True).fill('eli')
             newcomer.get_by_label('Password',exact=True).fill('Dormie2026!')
             newcomer.get_by_label('Confirm password',exact=True).fill('Dormie2026!')
             newcomer.get_by_role('button',name='Create account',exact=True).click()
-            expect(newcomer.locator('[data-form=availability]')).to_be_visible()
+            expect(newcomer.get_by_role('heading',name='Recurring weekly availability')).to_be_visible()
+            newcomer.reload()
+            expect(newcomer.get_by_role('button',name='Save and continue',exact=True)).to_be_visible()
             capture(newcomer,OUT/'p6-01-onboarding-availability-mobile.png')
             newcomer.get_by_role('button',name='Save and continue',exact=True).click()
             expect(newcomer.get_by_role('button',name='Finish setup',exact=True)).to_be_visible()
             capture(newcomer,OUT/'p6-01-onboarding-ratings-mobile.png')
             newcomer.get_by_role('button',name='Finish setup',exact=True).click()
-            newcomer.get_by_role('button',name='Enter Dormie',exact=True).click()
             expect(newcomer.locator('.sheet-header h2')).to_have_text('Eli')
             expect(newcomer.locator('.sheet-summary').first).to_contain_text('0.00 pts')
             navigate(newcomer,'profile');newcomer.get_by_role('button',name='Switch resident',exact=True).click();newcomer.get_by_role('button',name='Confirm',exact=True).click()
             expect(newcomer.get_by_role('button',name='Log in',exact=True)).to_be_visible()
             assert newcomer.request.get(base+'/api/me').status==401
+            newcomer.get_by_role('link',name='Back to welcome').click()
+            newcomer.get_by_role('button',name='START',exact=True).click()
+            expect(newcomer.get_by_role('heading',name='Resident login')).to_be_visible()
             passed('Mobile registration, all-unavailable onboarding, optional ratings, zero-workload dashboard and authenticated account switch')
             # Explicit error injection with retry; rapid browsing uses latest identity.
             navigate(page,'home')
@@ -302,6 +328,7 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             page.get_by_role('button',name='Retry',exact=True).click()
             expect(page.locator('table')).to_be_visible()
             navigate(page,'home')
+            expect(page.get_by_role('button',name='Next resident',exact=True)).to_be_visible()
             page.get_by_role('button',name='Next resident',exact=True).dispatch_event('click')
             page.get_by_role('button',name='Next resident',exact=True).dispatch_event('click')
             expect(page.locator('.character.selected .nameplate')).to_have_text('Carlo')
@@ -311,14 +338,14 @@ with tempfile.TemporaryDirectory(prefix='dormie-browser-') as temp:
             assert page.locator('.character.selected').evaluate('(el)=>getComputedStyle(el).transitionDuration')=='0s'
             passed('Recoverable network error/retry, rapid browsing consistency and reduced-motion CSS')
             # Last scenario mutates only the disposable fixture.
-            with sqlite3.connect(db) as conn:
+            with closing(sqlite3.connect(db)) as conn:
                 conn.execute('UPDATE resident SET is_active=0 WHERE resident_id != 1')
                 conn.execute('UPDATE chore SET is_active=0')
                 conn.commit()
             page.reload();expect(page.locator('.dashboard')).to_be_visible()
             expect(page.get_by_role('button',name='Next resident',exact=True)).to_be_disabled()
             expect(page.get_by_role('button',name='Previous resident',exact=True)).to_be_disabled()
-            navigate(page,'chores');expect(page.get_by_text('No chores yet. Add a shared chore to get started.',exact=True)).to_be_visible()
+            navigate(page,'chores');expect(page.get_by_text('No active chores to rate.',exact=True)).to_be_visible()
             passed('Single-resident controls disable correctly; empty active chore catalog renders a useful state')
             assert not errors,errors
             passed('No uncaught JavaScript errors during all browser workflows')

@@ -15,7 +15,7 @@ The generated artwork is original geometric pixel art. SVG `viewBox` dimensions 
 | `app/static/assets/welcome-room.svg` | 356 × 340 | Welcome and authentication illustration, with a matching isometric room vignette |
 | `app/static/assets/house.svg` | 32 × 32 | Dormie mark and favicon |
 
-Resident artwork uses one consistent outline, pixel scale, light direction and earthy palette, with varied skin tones, hair, clothing colors and small outfit details. `app/static/app.js` maps residents deterministically with `(resident_id - 1) % 4`; new residents use one of these existing sprites without a new database field, network request or avatar customization state.
+Resident artwork uses one consistent outline, pixel scale, light direction and earthy palette, with varied skin tones, hair, clothing colors and small outfit details. `frontend/src/ui.jsx` maps residents to one of the four existing sprites using `(resident_id - 1) % 4`.
 
 The generator and original SVG assets are MIT licensed; see `app/static/assets/LICENSE.md`. Supplied UI references are not used as app backgrounds and remain separately stored as reference material.
 
