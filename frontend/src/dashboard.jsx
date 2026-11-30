@@ -126,6 +126,17 @@ export function Dashboard({
     status?.assignments.filter(
       (task) => task.responsible_id === viewed && task.due_date === me.today,
     ) ?? [];
+  const nextChore =
+    status?.assignments
+      .filter(
+        (task) => task.responsible_id === viewed && task.status !== "completed",
+      )
+      .sort((a, b) => a.due_date.localeCompare(b.due_date))[0] ?? null;
+  const mobileChore = today.length
+    ? `Today: ${today.map((task) => task.name).join(", ")}`
+    : nextChore
+      ? `Next up: ${nextChore.name}`
+      : "No chores assigned this week.";
 
   return (
     <main id="main" className={"dashboard" + (expanded ? " details-open" : "")}>
@@ -235,6 +246,9 @@ export function Dashboard({
             </button>
           )}
         </div>
+        <div className="mobile-swipe-hint" aria-hidden="true">
+          Swipe to browse <Icon name="chevron-right" />
+        </div>
         {expanded && (
           <div className="panel-shell">
             <aside
@@ -288,11 +302,14 @@ export function Dashboard({
           </span>
         </button>
         <div className="sheet-header">
-          <div>
-            <h2>{selected.name}</h2>
-            <small>
-              {own ? "Your status" : "Viewing resident · read-only"}
-            </small>
+          <div className="sheet-person">
+            <img src={avatar(viewed)} className="sheet-avatar" alt="" />
+            <div>
+              <h2>{selected.name}</h2>
+              <small>
+                {own ? "Your status" : "Viewing resident · read-only"}
+              </small>
+            </div>
           </div>
           <div className="sheet-actions">
             {!own && (
@@ -330,11 +347,21 @@ export function Dashboard({
                   </strong>
                 </div>
               </div>
+              <div className="sheet-progress">
+                <div>
+                  <span>Weekly chore progress</span>
+                  <strong>
+                    {status.completed_count} / {status.count}
+                  </strong>
+                </div>
+                <progress
+                  max={Math.max(status.count, 1)}
+                  value={status.completed_count}
+                  aria-label="Weekly chore progress"
+                />
+              </div>
               <div className="sheet-summary sheet-today">
-                <span>
-                  {today.map((task) => task.name).join(", ") ||
-                    "No chores due today."}
-                </span>
+                <span>{mobileChore}</span>
                 <a href="#assignments">View week</a>
               </div>
               {expanded && (
