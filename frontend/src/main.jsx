@@ -83,7 +83,6 @@ function Navigation({ me, page, pending }) {
           aria-label="My profile"
         >
           <img src={avatar(me.resident_id)} alt="" />
-          {me.name}
         </button>
       </header>
       <nav className="mobile-nav" aria-label="Quick navigation">

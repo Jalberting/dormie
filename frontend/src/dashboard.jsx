@@ -246,9 +246,6 @@ export function Dashboard({
             </button>
           )}
         </div>
-        <div className="mobile-swipe-hint" aria-hidden="true">
-          Swipe to browse <Icon name="chevron-right" />
-        </div>
         {expanded && (
           <div className="panel-shell">
             <aside
