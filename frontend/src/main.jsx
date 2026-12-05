@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Account, Availability, Welcome } from "./accounts";
+import { accountAvatar } from "./ui";
 import { api } from "./api";
 import { Assignments, TaskDialog } from "./assignments";
 import { Chores } from "./chores";
@@ -82,7 +83,7 @@ function Navigation({ me, page, pending }) {
           }}
           aria-label="My profile"
         >
-          <img src={avatar(me.resident_id)} alt="" />
+          <img src={accountAvatar(me.resident_id)} alt="" />
         </button>
       </header>
       <nav className="mobile-nav" aria-label="Quick navigation">
@@ -240,6 +241,12 @@ function App() {
     revision,
     request,
   );
+  const homeAssignments = useResource(
+    dashboard ? "/assignments" + startQuery : null,
+    revision,
+    request,
+    "home-assignments",
+  );
   const delegations = useResource(
     me && page !== "welcome" ? "/delegations" : null,
     revision,
@@ -308,6 +315,7 @@ function App() {
         viewed={viewed}
         setViewed={setViewed}
         status={data}
+        allAssignments={homeAssignments?.data ?? null}
         week={week}
         onWeek={setWeek}
         open={open}

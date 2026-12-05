@@ -16,12 +16,14 @@ export function Dashboard({
   viewed,
   setViewed,
   status,
+  allAssignments = null,
   week,
   onWeek,
   open,
   pending,
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [selectedDay, setSelectedDay] = useState(null);
   const touch = useRef(null);
   const swipeHandled = useRef(false);
   const index = residents.findIndex(
@@ -142,8 +144,19 @@ export function Dashboard({
     <main id="main" className={"dashboard" + (expanded ? " details-open" : "")}>
       <div className="dashboard-top">
         <div className="week-pill">
-          <WeekPicker week={week} onWeek={onWeek} />
+          <WeekPicker week={week} onWeek={(value) => { setSelectedDay(null); onWeek(value); }} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
         </div>
+        {selectedDay && (
+          <section className="dashboard-day-assignments" aria-label="Assignments for selected day">
+            <h2>{dateText(selectedDay)} assignments</h2>
+            {allAssignments === null ? <p>Loading assignments…</p> : allAssignments.filter((task) => task.due_date === selectedDay).length ? [...allAssignments.filter((task) => task.due_date === selectedDay)].sort((a, b) => Number(b.responsible_id === me.resident_id) - Number(a.responsible_id === me.resident_id)).map((task) => {
+              const mine = task.responsible_id === me.resident_id;
+              return <button key={task.assignment_id} className={"dashboard-day-task" + (mine ? " mine" : " others")} onClick={() => open(task, "details", !mine)}>
+                <strong>{task.responsible_name} - {task.name} - {task.status === "completed" ? "Done" : "Pending"}</strong>
+              </button>;
+            }) : <p className="empty">No assignments for this day.</p>}
+          </section>
+        )}
         <div className="stage-caption">
           <button
             className="close-status"

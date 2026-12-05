@@ -11,16 +11,17 @@ import {
   WeekPicker,
 } from "./ui";
 
-export function Task({ task, me, open, readOnly = false }) {
+export function Task({ task, me, open, readOnly = false, highlighted = false, dayView = false }) {
+  const statusLabel = task.status === "completed" ? "Done" : "Pending";
   return (
-    <article className="task">
+    <article className={"task" + (highlighted ? " task-highlighted" : "") + (dayView && !highlighted ? " task-muted" : "")}>
       <div className="row">
-        <h3>{task.name}</h3>
-        <Badge status={task.status} />
+        {dayView ? <h3>{task.responsible_name} - {task.name} - {statusLabel}</h3> : <h3>{task.name}</h3>}
+        {!dayView && <Badge status={task.status} />}
       </div>
-      <p>
+      {!dayView && <p>
         {dateText(task.due_date)} · {points(task.workload_points)} pts
-      </p>
+      </p>}
       <p>
         Responsible resident <strong>{task.responsible_name}</strong>
         {task.responsible_id !== task.resident_id && (
@@ -57,16 +58,22 @@ export function Task({ task, me, open, readOnly = false }) {
 
 export function Assignments({ data, me, week, onWeek, write, open }) {
   const [mine, setMine] = useState(false);
+  const [selectedDay, setSelectedDay] = useState(null);
   const [confirm, setConfirm] = useState(false);
   const [result, setResult] = useState(null);
-  const tasks = data.filter(
-    (task) => !mine || task.responsible_id === me.resident_id,
-  );
+  const tasks = data.filter((task) => {
+    if (selectedDay && task.due_date !== selectedDay) return false;
+    return !mine || task.responsible_id === me.resident_id;
+  });
 
   return (
     <Page
       title="Weekly assignments"
-      extra={<WeekPicker week={week} onWeek={onWeek} />}
+      extra={
+        <div className="assignment-week-picker">
+          <WeekPicker week={week} onWeek={(value) => { setSelectedDay(null); onWeek(value); }} selectedDay={selectedDay} onSelectDay={setSelectedDay} />
+        </div>
+      }
     >
       <section className="card">
         <div className="row assignment-controls">
@@ -109,7 +116,7 @@ export function Assignments({ data, me, week, onWeek, write, open }) {
         )}
         {tasks.length ? (
           tasks.map((task) => (
-            <Task key={task.assignment_id} task={task} me={me} open={open} />
+            <Task key={task.assignment_id} task={task} me={me} open={open} dayView={!!selectedDay} highlighted={!!selectedDay && task.responsible_id === me.resident_id} />
           ))
         ) : (
           <p className="empty">No assignments to show for this week.</p>

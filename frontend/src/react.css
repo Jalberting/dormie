@@ -11,6 +11,9 @@
   margin: 0;
   min-width: 0;
 }
+.rating-hint {
+  color: #493426;
+}
 .setup-actions {
   margin-top: 1.5rem;
 }
@@ -41,6 +44,122 @@
   display: grid;
   grid-template-columns: repeat(7, minmax(30px, 1fr));
   gap: 5px;
+}
+.week-days .week-day {
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: transparent;
+  color: inherit;
+}
+.week-days .week-day.active {
+  color: #fffbed;
+  background: var(--green);
+}
+.task-highlighted {
+  outline: 3px solid var(--gold);
+  background: #fff1c7;
+}
+.task-muted {
+  opacity: 0.72;
+}
+.dashboard-day-assignments {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 1rem;
+  width: min(28rem, calc(100vw - 2rem));
+  max-height: 50vh;
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--cream);
+  box-shadow: var(--shadow);
+}
+.dashboard-day-task {
+  display: block;
+  width: 100%;
+  margin-top: 0.5rem;
+  text-align: left;
+}
+.dashboard-day-task.others {
+  opacity: 0.48;
+  font-size: 0.84rem;
+  font-weight: 500;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.dashboard-day-task.mine {
+  font-size: 1.08rem;
+  font-weight: 800;
+  border: 2px solid var(--gold);
+  background: #fff1c7;
+  box-shadow: 0 3px 0 #49342618;
+}
+.availability-card .day-toggle {
+  min-height: 2.55rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 1rem;
+}
+.availability-card form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.45rem;
+}
+.availability-card .notice,
+.availability-card .form-error,
+.availability-card [role="status"],
+.availability-card .actions {
+  grid-column: 1 / -1;
+  margin: 0.25rem 0;
+}
+.availability-calendar-card {
+  overflow: hidden;
+}
+.availability-calendar {
+  overflow-x: auto;
+}
+.availability-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(7.5rem, 1fr));
+  min-width: 56rem;
+  border: 1px solid var(--line);
+}
+.availability-day-column {
+  min-height: 9rem;
+  padding: 0.6rem;
+  border-left: 1px solid var(--line);
+}
+.availability-day-column:first-child {
+  border-left: 0;
+}
+.availability-day-column h3 {
+  margin: -0.6rem -0.6rem 0.6rem;
+  padding: 0.7rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--green) 10%, var(--cream));
+  text-align: center;
+}
+.availability-person {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin-bottom: 0.4rem;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--green) 12%, var(--cream));
+}
+.availability-person strong {
+  font-size: 0.87rem;
+}
+.availability-person small,
+.availability-none {
+  font-size: 0.75rem;
+}
+.availability-none {
+  text-align: center;
+  opacity: 0.65;
 }
 .week-day {
   min-width: 30px;

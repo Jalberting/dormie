@@ -132,6 +132,9 @@ for i, (skin, hair, coat, shade, pants) in enumerate(
     )
     b += rect(18, 127, 9, 2, "#f4e6cb") + rect(35, 127, 9, 2, "#f4e6cb")
     OUT.joinpath(f"resident-{i}.svg").write_text(svg(64, 142, b))
+    # Profile portrait uses the original head artwork in a compact square view.
+    head = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"8 2 48 48\" shape-rendering=\"crispEdges\">" + b + "</svg>"
+    OUT.joinpath(f"resident-head-{i}.svg").write_text(head)
 
 # Room rendered on a low-resolution pixel grid with deterministic texture.
 rng = random.Random(187)
