@@ -186,66 +186,74 @@ def generate(db, start, as_of=None):
             select(Availability).where(Availability.is_available.is_(True))
         )
     }
-    existing = {a.chore_id for a, w, responsible in rows if w.start_date == start}
+    existing = {(a.chore_id, a.due_date.isoweekday()) for a, w, responsible in rows if w.start_date == start}
+    existing_count = len(existing)
     warnings, created = [], []
     for c in sorted(chores, key=lambda c: (-means[c.chore_id][0], c.chore_id)):
-        if c.chore_id in existing:
+        selected_days = list(range(1, 8)) if c.schedule == "daily" else sorted(c.weekdays or [])
+        if not selected_days:
+            warnings.append(f"{c.name}: choose at least one weekday before generating assignments.")
             continue
-        due = start + timedelta(days=c.due_weekday - 1)
-        eligible = [
-            r
-            for r in residents
-            if (r.resident_id, c.due_weekday) in availability and joined_day(r) <= due
-        ]
-        if not eligible:
-            warnings.append(
-                f"{c.name}: no eligible resident on {due:%A}; remains unassigned."
-            )
-            continue
+        # A weekly chore is one assignment due on the last day of its selected window.
+        scheduled_days = selected_days if c.schedule == "daily" else [selected_days[-1]]
+        for scheduled_day in scheduled_days:
+            if (c.chore_id, scheduled_day) in existing:
+                continue
+            due = start + timedelta(days=scheduled_day - 1)
+            eligible_days = selected_days if c.schedule == "weekly" else [scheduled_day]
+            eligible = [
+                r for r in residents
+                if any((r.resident_id, day) in availability and joined_day(r) <= start + timedelta(days=day - 1) for day in eligible_days)
+            ]
+            if not eligible:
+                warnings.append(f"{c.name}: no eligible resident in its {c.schedule} schedule; remains unassigned.")
+                continue
         # Keep weekly chore counts level first; within the least-loaded count,
         # balance weighted intensity against each resident's history.
-        key = lambda r: (
-            counts[r.resident_id],
-            historical[r.resident_id] + planned[r.resident_id],
-            r.resident_id,
-        )
-        winner = min(eligible, key=key)
-        rid = winner.resident_id
-        candidates = [
+            key = lambda r: (
+                counts[r.resident_id],
+                historical[r.resident_id] + planned[r.resident_id],
+                r.resident_id,
+            )
+            winner = min(eligible, key=key)
+            rid = winner.resident_id
+            candidates = [
             {
                 "resident_id": r.resident_id,
                 "burden": key(r)[1],
                 "current_chores": counts[r.resident_id],
             }
             for r in sorted(eligible, key=key)
-        ]
-        rationale = {
+            ]
+            rationale = {
             "score": means[c.chore_id][0],
             "rating_count": means[c.chore_id][1],
-            "available_weekday": c.due_weekday,
+            "available_weekday": scheduled_day,
+            "schedule_window": selected_days,
             "historical_average": historical[rid],
             "planned_before": planned[rid],
             "adjusted_burden": key(winner)[1],
             "history_weeks": [s.isoformat() for s in previous],
             "candidates": candidates,
             "basis": "Fewest current-week chores first; ties use lowest historical average + planned intensity points, then ascending resident ID.",
-        }
-        a = Assignment(
+            }
+            a = Assignment(
             resident_id=rid,
             chore_id=c.chore_id,
             week_id=week.week_id,
             due_date=due,
             workload_points=means[c.chore_id][0],
             rationale=rationale,
-        )
-        db.add(a)
-        db.flush()
-        created.append(a.assignment_id)
-        planned[rid] += a.workload_points
-        counts[rid] += 1
+            )
+            db.add(a)
+            db.flush()
+            created.append(a.assignment_id)
+            existing.add((c.chore_id, scheduled_day))
+            planned[rid] += a.workload_points
+            counts[rid] += 1
     return {
         "created": created,
-        "existing_count": len(existing),
+        "existing_count": existing_count,
         "warnings": warnings,
         "week_id": week.week_id,
     }
@@ -354,3 +362,4 @@ def assignment_data(db, a):
         "rationale": a.rationale,
         "delegation_status": d.status if d else None,
     }
+

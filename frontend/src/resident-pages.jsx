@@ -4,6 +4,7 @@ import {
   Badge,
   dateText,
   Form,
+  Icon,
   Modal,
   Page,
   metrics,
@@ -256,21 +257,65 @@ export function Rules() {
   );
 }
 
-export function Profile({ me, write, logout, resume, myStats }) {
+export function Profile({ me, write, request, logout, resume, myStats, removeSelf }) {
   const [saved, setSaved] = useState(false);
   const [leaving, setLeaving] = useState(null);
+  const [removalCandidates, setRemovalCandidates] = useState(null);
+  const [removalError, setRemovalError] = useState("");
+  const [showProfileActions, setShowProfileActions] = useState(false);
+
+  async function loadRemovalCandidates() {
+    try { setRemovalCandidates(await request("/resident-removals")); setRemovalError(""); }
+    catch (error) { setRemovalError(error.message); }
+  }
 
   return (
     <Page title="My profile" compact>
       <div className="card stack">
-        <div className="profile-hero">
-          <img src={avatar(me.resident_id)} alt="" />
-          <div>
-            <h2>{me.name}</h2>
-            <p>@{me.username}</p>
-            <small>Member since {dateText(me.joined_at)}</small>
+        <div className="profile-header-layout">
+          <div className="profile-hero">
+            <img src={avatar(me.resident_id)} alt="" />
+            <div>
+              <h2>{me.name}</h2>
+              <p>@{me.username}</p>
+              <small>Member since {dateText(me.joined_at)}</small>
+            </div>
+          </div>
+          <div className="profile-actions">
+            <button className="profile-actions-toggle" aria-label={showProfileActions ? "Close settings" : "Open settings"} title={showProfileActions ? "Close settings" : "Settings"} aria-expanded={showProfileActions} onClick={() => setShowProfileActions(!showProfileActions)}>
+              <Icon name="settings" />
+            </button>
+            {showProfileActions && <div className="profile-actions-list">
+              <a className="button" href="#availability"><Icon name="availability" />My availability</a>
+              <a className="button" href="#chores"><Icon name="chores" />My chore ratings</a>
+              <button onClick={myStats}><Icon name="statistics" />My statistics</button>
+              <button onClick={resume}><Icon name="profile" />Resume setup</button>
+              <button onClick={() => setLeaving("login")}><Icon name="delegations" />Switch resident</button>
+              <button className="danger" onClick={() => setLeaving("welcome")}><Icon name="close" />Log out</button>
+            </div>}
           </div>
         </div>
+        <details onToggle={(event) => { if (event.currentTarget.open && removalCandidates === null) loadRemovalCandidates(); }}>
+          <summary>Request to remove another resident</summary>
+          <p>Every other active resident must vote to remove an account. Once all votes are in, their account is deleted and unfinished tasks are redistributed.</p>
+          {removalError && <p className="form-error" role="alert">{removalError}</p>}
+          {removalCandidates === null ? <button onClick={loadRemovalCandidates}>Load resident list</button> : removalCandidates.map((person) => <label className="day-toggle" key={person.resident_id}>
+            <span>{person.name} · {person.votes} of {person.required} votes</span>
+            <input type="checkbox" checked={person.voted} onChange={async (event) => {
+              try {
+                const result = await write("/resident-removals/vote", "POST", { target_resident_id: person.resident_id, remove: event.target.checked });
+                if (result.removed) setRemovalCandidates((current) => current?.filter((item) => item.resident_id !== person.resident_id) ?? []);
+                else await loadRemovalCandidates();
+              } catch (error) { setRemovalError(error.message); }
+            }} />
+          </label>)}
+          {removalCandidates?.length === 0 && <p>No other active residents.</p>}
+        </details>
+        <details>
+          <summary>Remove myself</summary>
+          <p>This permanently deletes your account and redistributes your unfinished tasks among the remaining residents.</p>
+          <button className="danger" onClick={() => setLeaving("remove-self")}>Permanently remove my account</button>
+        </details>
         <Form
           label="Save name"
           onSave={async (fields) => {
@@ -290,28 +335,14 @@ export function Profile({ me, write, logout, resume, myStats }) {
           </label>
           {saved && <p role="status">Display name saved.</p>}
         </Form>
-        <div className="actions">
-          <a className="button" href="#availability">
-            My availability
-          </a>
-          <a className="button" href="#chores">
-            My chore ratings
-          </a>
-          <button onClick={myStats}>My statistics</button>
-          <button onClick={resume}>Resume setup</button>
-          <button onClick={() => setLeaving("login")}>Switch resident</button>
-          <button className="danger" onClick={() => setLeaving("welcome")}>
-            Log out
-          </button>
-        </div>
       </div>
       {leaving && (
         <Modal
-          title={leaving === "login" ? "Switch resident?" : "Log out?"}
+          title={leaving === "login" ? "Switch resident?" : leaving === "remove-self" ? "Permanently remove your account?" : "Log out?"}
           onClose={() => setLeaving(null)}
         >
-          <Form label="Confirm" onSave={() => logout(leaving)}>
-            <p>This ends your current session.</p>
+          <Form label="Confirm" onSave={leaving === "remove-self" ? removeSelf : () => logout(leaving)}>
+            <p>{leaving === "remove-self" ? "This permanently deletes your account. Your unfinished chores will be distributed among the remaining residents. This cannot be undone." : "This ends your current session."}</p>
           </Form>
         </Modal>
       )}

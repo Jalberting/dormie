@@ -11,7 +11,7 @@ function Rating({ chore, write }) {
         <span className="task-icon">
           <Icon name={choreIcons[(chore.chore_id - 1) % 4]} />
         </span>
-        <Badge status={days[chore.due_weekday - 1] + " · Weekly"} />
+        <Badge status={chore.frequency === "daily" ? "Daily" : "Weekly · " + ((chore.weekdays || []).length ? chore.weekdays.map((day) => days[day - 1].slice(0, 3)).join(", ") : "Choose days")} />
       </div>
       <h2>{chore.name}</h2>
       <p className="muted">{chore.description}</p>
@@ -62,7 +62,6 @@ function Rating({ chore, write }) {
 export function Chores({ data, write, onboarding, finish }) {
   const [editing, setEditing] = useState(null);
   const active = data.filter((chore) => chore.is_active);
-  const retired = data.filter((chore) => !chore.is_active);
 
   return (
     <Page
@@ -86,24 +85,16 @@ export function Chores({ data, write, onboarding, finish }) {
               >
                 Edit chore
               </button>
+              <button className="small danger" onClick={async () => {
+                if (!window.confirm(`Delete ${chore.name}? Chores with assignment history will be retired instead so past records remain intact.`)) return;
+                const result = await write("/chores/" + chore.chore_id, "DELETE", {});
+                if (result.retired) window.alert("This chore has assignment history, so it was retired from future schedules and kept in the records.");
+              }}>Delete chore</button>
             </section>
           ))}
         </div>
       ) : (
         <p className="empty">No active chores to rate.</p>
-      )}
-      {retired.length > 0 && (
-        <details>
-          <summary>Retired chores</summary>
-          {retired.map((chore) => (
-            <div className="row task" key={chore.chore_id}>
-              {chore.name}
-              <button onClick={() => setEditing(chore)}>
-                Edit or reactivate
-              </button>
-            </div>
-          ))}
-        </details>
       )}
       {onboarding && (
         <div className="actions setup-actions">
@@ -121,10 +112,14 @@ export function Chores({ data, write, onboarding, finish }) {
             label="Save chore"
             onSave={async (fields) => {
               const id = editing.chore_id;
+              const frequency = fields.get("frequency");
+              const selectedDays = frequency === "daily" ? days.map((_, index) => index + 1) : fields.getAll("weekdays").map(Number);
+              if (!selectedDays.length) throw new Error("Choose at least one weekday.");
               const body = {
                 name: fields.get("name"),
                 description: fields.get("description"),
-                due_weekday: Number(fields.get("day")),
+                frequency,
+                weekdays: selectedDays,
                 is_active: fields.has("active"),
               };
               if (
@@ -158,16 +153,18 @@ export function Chores({ data, write, onboarding, finish }) {
                 defaultValue={editing.description}
               />
             </label>
-            <label>
-              Due weekday
-              <select name="day" defaultValue={editing.due_weekday || 1}>
-                {days.map((day, index) => (
-                  <option key={day} value={index + 1}>
-                    {day}
-                  </option>
-                ))}
+            <label>Frequency
+              <select name="frequency" defaultValue={editing.frequency || "weekly"} onChange={(event) => { const isDaily = event.currentTarget.value === "daily"; event.currentTarget.form.querySelector(".schedule-weekdays").hidden = isDaily; }}>
+                <option value="daily">Daily</option><option value="weekly">Weekly</option>
               </select>
             </label>
+            <fieldset className="schedule-weekdays" hidden={editing.frequency === "daily"}>
+              <legend>Weekly completion window</legend>
+              <div className="schedule-weekday-list">{days.map((day, index) => <label className="day-toggle" key={day}>
+                <span>{day}</span><input type="checkbox" name="weekdays" value={index + 1} defaultChecked={(editing.weekdays || []).includes(index + 1)} />
+              </label>)}</div>
+              <small>Daily chores repeat every day. Weekly chores are due by the last selected day.</small>
+            </fieldset>
             <label className="day-toggle">
               Active in future generation
               <input
@@ -182,3 +179,4 @@ export function Chores({ data, write, onboarding, finish }) {
     </Page>
   );
 }
+

@@ -38,18 +38,28 @@ class Resident(Base):
     __table_args__ = (CheckConstraint("length(trim(name)) BETWEEN 1 AND 100"),)
 
 
+class ResidentRemovalVote(Base):
+    __tablename__ = "resident_removal_vote"
+    vote_id: Mapped[int] = mapped_column(primary_key=True)
+    target_resident_id: Mapped[int] = mapped_column(ForeignKey("resident.resident_id", ondelete="CASCADE"), index=True)
+    voter_resident_id: Mapped[int] = mapped_column(ForeignKey("resident.resident_id", ondelete="CASCADE"), index=True)
+    __table_args__ = (UniqueConstraint("target_resident_id", "voter_resident_id"), CheckConstraint("target_resident_id != voter_resident_id"))
+
+
 class Chore(Base):
     __tablename__ = "chore"
     chore_id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100))
     description: Mapped[str] = mapped_column(Text, default="")
     frequency: Mapped[str] = mapped_column(String(10), default="weekly")
+    schedule: Mapped[str] = mapped_column(String(10), default="weekly")
+    weekdays: Mapped[list[int]] = mapped_column(JSON, default=list)
     due_weekday: Mapped[int] = mapped_column(Integer)
     is_active: Mapped[bool] = mapped_column(
         Boolean(create_constraint=True), default=True
     )
     __table_args__ = (
-        CheckConstraint("frequency = 'weekly'"),
+        CheckConstraint("schedule IN ('daily', 'weekly')"),
         CheckConstraint("due_weekday BETWEEN 1 AND 7"),
         CheckConstraint(
             "due_weekday = CAST(due_weekday AS INTEGER)", name="due_weekday_integer"

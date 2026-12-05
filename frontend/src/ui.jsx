@@ -46,7 +46,7 @@ export function Icon({ name, className = "" }) {
       fill="none"
       aria-hidden="true"
     >
-      <use href={"/static/assets/ui-icons.svg#" + name} />
+      <use href={"/static/assets/ui-icons.svg?v=2#" + name} />
     </svg>
   );
 }

@@ -2,7 +2,7 @@ import secrets
 from datetime import date
 from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Request
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, StrictBool, field_validator
 from sqlalchemy import select, text, func
 from app.db import get_db
 from app.models import (
@@ -13,6 +13,7 @@ from app.models import (
     Week,
     Assignment,
     Delegation,
+    ResidentRemovalVote,
     utcnow,
 )
 from app.services import core, auth
@@ -47,9 +48,17 @@ class Profile(Input):
 class ChoreInput(Input):
     name: Name
     description: str = Field(default="", max_length=2000)
-    due_weekday: int = Field(ge=1, le=7, strict=True)
-    frequency: Literal["weekly"] = "weekly"
+    frequency: Literal["daily", "weekly"] = "weekly"
+    weekdays: list[int] = Field(min_length=1, max_length=7)
     is_active: bool = True
+
+    @field_validator("weekdays")
+    @classmethod
+    def validate_weekdays(cls, value):
+        if len(set(value)) != len(value) or any(type(day) is not int or day < 1 or day > 7 for day in value):
+            raise ValueError("Choose one or more weekdays from Monday to Sunday.")
+        return value
+
 
 
 class RatingInput(Input):
@@ -69,6 +78,11 @@ class DelegationInput(Input):
     reason: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)
     ]
+
+
+class ResidentVoteInput(Input):
+    target_resident_id: int
+    remove: bool
 
 
 class ResolutionInput(Input):
@@ -177,6 +191,91 @@ def profile(data: Profile, db: DB, r: User):
     return me_data(db, r)
 
 
+def permanently_remove_resident(db, target):
+    remaining = [resident for resident in core.active_residents(db) if resident.resident_id != target.resident_id]
+    if not remaining:
+        core.fail("The last resident account cannot be removed.", 409)
+    owned = db.scalars(select(Assignment).where(Assignment.resident_id == target.resident_id)).all()
+    all_delegations = db.scalars(select(Delegation)).all()
+    for delegation in all_delegations:
+        assignment = db.get(Assignment, delegation.assignment_id)
+        if delegation.substitute_resident_id == target.resident_id or (assignment and assignment.resident_id == target.resident_id):
+            db.delete(delegation)
+    # Rebalance unfinished chores across remaining residents by task count, then points.
+    counts, burdens = {}, {}
+    for resident in remaining:
+        rows = db.scalars(select(Assignment).where(Assignment.resident_id == resident.resident_id)).all()
+        counts[resident.resident_id] = sum(a.status == "pending" for a in rows)
+        burdens[resident.resident_id] = sum(a.workload_points for a in rows if a.status == "pending")
+    availability = {(a.resident_id, a.weekday) for a in db.scalars(select(Availability).where(Availability.is_available.is_(True)))}
+    for assignment in owned:
+        if assignment.status == "completed":
+            db.delete(assignment)
+            continue
+        eligible = [x for x in remaining if (x.resident_id, assignment.due_date.isoweekday()) in availability]
+        if not eligible:
+            eligible = remaining
+        chosen = min(eligible, key=lambda x: (counts[x.resident_id], burdens[x.resident_id], x.resident_id))
+        assignment.resident_id = chosen.resident_id
+        counts[chosen.resident_id] += 1
+        burdens[chosen.resident_id] += assignment.workload_points
+    db.flush()
+    db.query(Availability).filter(Availability.resident_id == target.resident_id).delete(synchronize_session=False)
+    db.query(ChoreRating).filter(ChoreRating.resident_id == target.resident_id).delete(synchronize_session=False)
+    db.query(ResidentRemovalVote).filter(
+        (ResidentRemovalVote.target_resident_id == target.resident_id)
+        | (ResidentRemovalVote.voter_resident_id == target.resident_id)
+    ).delete(synchronize_session=False)
+    db.delete(target)
+    db.flush()
+
+
+@router.get("/resident-removals")
+def resident_removals(db: DB, r: User):
+    residents = [x for x in core.active_residents(db) if x.resident_id != r.resident_id]
+    votes = db.scalars(select(ResidentRemovalVote)).all()
+    return [{
+        "resident_id": x.resident_id,
+        "name": x.name,
+        "votes": sum(v.target_resident_id == x.resident_id for v in votes),
+        "required": len(residents),
+        "voted": any(v.target_resident_id == x.resident_id and v.voter_resident_id == r.resident_id for v in votes),
+    } for x in residents]
+
+
+@router.post("/resident-removals/vote")
+def resident_removal_vote(data: ResidentVoteInput, db: DB, r: User):
+    write_lock(db)
+    target = core.require(db, Resident, data.target_resident_id)
+    if target.resident_id == r.resident_id:
+        core.fail("Use Remove myself to close your own account.", 422)
+    vote = db.scalar(select(ResidentRemovalVote).where(
+        ResidentRemovalVote.target_resident_id == target.resident_id,
+        ResidentRemovalVote.voter_resident_id == r.resident_id,
+    ))
+    if data.remove and not vote:
+        db.add(ResidentRemovalVote(target_resident_id=target.resident_id, voter_resident_id=r.resident_id))
+    elif not data.remove and vote:
+        db.delete(vote)
+    db.flush()
+    total = len([x for x in core.active_residents(db) if x.resident_id != target.resident_id])
+    votes = db.scalar(select(func.count()).select_from(ResidentRemovalVote).where(ResidentRemovalVote.target_resident_id == target.resident_id)) or 0
+    removed = data.remove and total > 0 and votes >= total
+    if removed:
+        permanently_remove_resident(db, target)
+    db.commit()
+    return {"removed": removed, "votes": votes, "required": total}
+
+
+@router.post("/me/remove")
+def remove_myself(request: Request, db: DB, r: User):
+    write_lock(db)
+    permanently_remove_resident(db, r)
+    db.commit()
+    request.session.clear()
+    return {"removed": True}
+
+
 @router.get("/residents")
 def directory(db: DB, r: User):
     return [
@@ -249,7 +348,8 @@ def chores(db: DB, r: User):
             "name": c.name,
             "description": c.description,
             "due_weekday": c.due_weekday,
-            "frequency": c.frequency,
+            "frequency": c.schedule,
+            "weekdays": c.weekdays or [],
             "is_active": c.is_active,
             "mean": means.get(c.chore_id, (None, 0))[0],
             "rating_count": means.get(c.chore_id, (None, 0))[1],
@@ -261,7 +361,9 @@ def chores(db: DB, r: User):
 
 @router.post("/chores")
 def create_chore(data: ChoreInput, db: DB, r: User):
-    c = Chore(**data.model_dump())
+    values = data.model_dump()
+    frequency = values.pop("frequency")
+    c = Chore(**values, schedule=frequency, frequency="weekly", due_weekday=min(values["weekdays"]))
     db.add(c)
     db.commit()
     return {"chore_id": c.chore_id}
@@ -270,17 +372,30 @@ def create_chore(data: ChoreInput, db: DB, r: User):
 @router.put("/chores/{cid}")
 def update_chore(cid: int, data: ChoreInput, db: DB, r: User):
     c = core.require(db, Chore, cid)
-    if c.due_weekday != data.due_weekday and db.scalar(
-        select(Assignment.assignment_id).where(Assignment.chore_id == cid).limit(1)
-    ):
-        core.fail(
-            "This chore has assignment history. Retire it and create a new chore to change its due weekday.",
-            409,
-        )
-    for key, value in data.model_dump().items():
-        setattr(c, key, value)
+    values = data.model_dump()
+    c.schedule = values["frequency"]
+    for key, value in values.items():
+        if key not in ("weekdays", "frequency"):
+            setattr(c, key, value)
+    c.weekdays = data.weekdays
+    if data.weekdays:
+        c.due_weekday = min(data.weekdays)
     db.commit()
     return {"chore_id": cid}
+
+
+@router.delete("/chores/{cid}")
+def delete_chore(cid: int, db: DB, r: User):
+    chore = core.require(db, Chore, cid)
+    has_history = db.scalar(select(Assignment.assignment_id).where(Assignment.chore_id == cid).limit(1))
+    if has_history:
+        chore.is_active = False
+        db.commit()
+        return {"retired": True}
+    db.query(ChoreRating).filter(ChoreRating.chore_id == cid).delete(synchronize_session=False)
+    db.delete(chore)
+    db.commit()
+    return {"retired": False}
 
 
 @router.put("/chores/{cid}/rating")
@@ -316,6 +431,27 @@ def generate(data: GenerationInput, db: DB, r: User):
             "Generate the current or an upcoming week. Past weeks are read-only for generation.",
             422,
         )
+    result = core.generate(db, data.start_date)
+    db.commit()
+    return result
+
+
+@router.post("/weeks/rebuild")
+def rebuild_week(data: GenerationInput, db: DB, r: User):
+    if data.start_date < core.monday(core.today()):
+        core.fail("Past weeks cannot be rebuilt.", 422)
+    core.validate_week(data.start_date)
+    week = db.scalar(select(Week).where(Week.start_date == data.start_date))
+    if week:
+        assignments = db.scalars(select(Assignment).where(Assignment.week_id == week.week_id)).all()
+        if any(a.status == "completed" for a in assignments):
+            core.fail("This week has completed chores, so its assignments cannot be rebuilt.", 409)
+        ids = [a.assignment_id for a in assignments]
+        if ids and db.scalar(select(Delegation.delegation_id).where(Delegation.assignment_id.in_(ids)).limit(1)):
+            core.fail("This week has delegation history, so its assignments cannot be rebuilt.", 409)
+        for assignment in assignments:
+            db.delete(assignment)
+        db.flush()
     result = core.generate(db, data.start_date)
     db.commit()
     return result

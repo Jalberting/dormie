@@ -374,6 +374,14 @@ function App() {
       <Profile
         me={me}
         write={write}
+        request={request}
+        removeSelf={async () => {
+          await write("/me/remove", "POST", {});
+          sessionStorage.removeItem("dormieSetup");
+          setOnboarding(false);
+          setMe(null);
+          navigate("welcome");
+        }}
         logout={logout}
         resume={() => {
           sessionStorage.setItem("dormieSetup", String(me.resident_id));
