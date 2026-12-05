@@ -203,10 +203,13 @@ export function Availability({ data, write, onboarding, navigate }) {
       compact
       description="Select the days you can do chores. These selections repeat every week."
     >
-      <section className="card">
+      <section className="card availability-card">
         <Form
           label={onboarding ? "Save and continue" : "Save availability"}
           onSave={async () => {
+            if (selected.filter(Boolean).length < 3) {
+              throw new Error("Select at least 3 days to continue.");
+            }
             await write("/availability", "PUT", { days: selected });
             setSaved(true);
             if (onboarding) navigate("chores");
@@ -233,8 +236,29 @@ export function Availability({ data, write, onboarding, navigate }) {
           <p className="notice">
             {selected.filter(Boolean).length} of 7 days selected.
           </p>
+          {selected.filter(Boolean).length < 3 && (
+            <p className="form-error" role="status">Toggle at least 3 days to save your availability.</p>
+          )}
           {saved && <p role="status">Availability saved.</p>}
         </Form>
+      </section>
+      <section className="card availability-calendar-card" aria-label="Dorm availability calendar">
+        <h2>Everyone’s weekly availability</h2>
+        <p className="muted">Available residents and their assigned task count for each weekday this week.</p>
+        <div className="availability-calendar">
+          <div className="availability-calendar-grid">
+            {days.map((day, index) => {
+              const available = (data.residents || []).filter((resident) => resident.days[index]);
+              return <section className="availability-day-column" key={day}>
+                <h3>{day}</h3>
+                {available.length ? available.map((resident) => <div className="availability-person" key={resident.resident_id}>
+                  <strong>{resident.name}</strong>
+                  <small>{resident.task_counts[index]} {resident.task_counts[index] === 1 ? "task" : "tasks"}</small>
+                </div>) : <p className="availability-none">No residents available</p>}
+              </section>;
+            })}
+          </div>
+        </div>
       </section>
     </Page>
   );

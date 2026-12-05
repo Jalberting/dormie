@@ -5,7 +5,7 @@
     --green: #78e2d0;
     --dark: #10191b;
     --ink: #edf4f2;
-    --muted: #98aaa8;
+    --muted: #b5c5c2;
     --line: #314143;
     --gold: #e5c07b;
     --shadow: 0 20px 55px #0009;
@@ -841,7 +841,7 @@
     --green: #647747;
     --dark: #40513a;
     --ink: #49382c;
-    --muted: #796b59;
+    --muted: #5f5141;
     --line: #d8c8aa;
     --gold: #bb8548;
     --shadow: 0 12px 32px #49342618;
@@ -1143,7 +1143,7 @@
     --green: #607647;
     --dark: #3b4b36;
     --ink: #30271f;
-    --muted: #756858;
+    --muted: #55483a;
     --line: #bda98b;
     --gold: #bd8d4d;
     --shadow: 0 18px 42px #33231933;
@@ -1231,7 +1231,7 @@
   .page-head p,
   small,
   .muted {
-    color: #e2d4bf;
+    color: #493426;
   }
   .card {
     color: #342a21;

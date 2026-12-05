@@ -202,9 +202,11 @@ def generate(db, start, as_of=None):
                 f"{c.name}: no eligible resident on {due:%A}; remains unassigned."
             )
             continue
+        # Keep weekly chore counts level first; within the least-loaded count,
+        # balance weighted intensity against each resident's history.
         key = lambda r: (
-            historical[r.resident_id] + planned[r.resident_id],
             counts[r.resident_id],
+            historical[r.resident_id] + planned[r.resident_id],
             r.resident_id,
         )
         winner = min(eligible, key=key)
@@ -212,7 +214,7 @@ def generate(db, start, as_of=None):
         candidates = [
             {
                 "resident_id": r.resident_id,
-                "burden": key(r)[0],
+                "burden": key(r)[1],
                 "current_chores": counts[r.resident_id],
             }
             for r in sorted(eligible, key=key)
@@ -223,10 +225,10 @@ def generate(db, start, as_of=None):
             "available_weekday": c.due_weekday,
             "historical_average": historical[rid],
             "planned_before": planned[rid],
-            "adjusted_burden": key(winner)[0],
+            "adjusted_burden": key(winner)[1],
             "history_weeks": [s.isoformat() for s in previous],
             "candidates": candidates,
-            "basis": "Lowest historical average + planned points; ties use fewest current-week chores, then ascending resident ID.",
+            "basis": "Fewest current-week chores first; ties use lowest historical average + planned intensity points, then ascending resident ID.",
         }
         a = Assignment(
             resident_id=rid,

@@ -49,8 +49,8 @@ function Rating({ chore, write }) {
             ))}
           </div>
           <div className="row">
-            <small>1 · Very light</small>
-            <small>5 · Very demanding</small>
+            <small className="rating-hint">1 · Very light</small>
+            <small className="rating-hint">5 · Very demanding</small>
           </div>
         </fieldset>
         {saved && <p role="status">Rating saved.</p>}

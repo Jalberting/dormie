@@ -11,6 +11,8 @@ export const days = [
 ];
 export const avatar = (id) =>
   "/static/assets/resident-" + ((id - 1) % 4) + ".svg";
+export const accountAvatar = (id) =>
+  "/static/assets/resident-head-" + ((id - 1) % 4) + ".svg";
 export const points = (value) =>
   value == null ? "—" : Number(value).toFixed(2);
 export const dateText = (value) =>
@@ -156,7 +158,7 @@ export function Modal({ title, children, onClose }) {
   );
 }
 
-export function WeekPicker({ week, onWeek }) {
+export function WeekPicker({ week, onWeek, selectedDay = null, onSelectDay = null }) {
   const [error, setError] = useState("");
   const start = new Date(week + "T12:00:00Z");
   const weekDays = Array.from({ length: 7 }, (_, index) => {
@@ -176,13 +178,16 @@ export function WeekPicker({ week, onWeek }) {
     <div className="week-control week-strip-control">
       <div className="week-days" aria-label="Days in selected week">
         {weekDays.map((day, index) => (
-          <div
-            className={"week-day" + (index === 0 ? " week-start" : "")}
+          <button
+            type="button"
+            className={"week-day" + (index === 0 ? " week-start" : "") + (selectedDay === day.fullDate ? " active" : "")}
             key={day.fullDate}
+            aria-pressed={selectedDay === day.fullDate}
+            onClick={() => onSelectDay?.(selectedDay === day.fullDate ? null : day.fullDate)}
           >
             <span>{day.label}</span>
             <strong>{day.date}</strong>
-          </div>
+          </button>
         ))}
       </div>
       <label className="week-change">

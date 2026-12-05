@@ -193,11 +193,31 @@ def get_availability(db: DB, r: User):
             select(Availability).where(Availability.resident_id == r.resident_id)
         )
     }
-    return {"days": [saved.get(d, False) for d in range(1, 8)]}
+    week_tasks = assignments(core.monday(core.today()), db, r)
+    residents = []
+    for resident in core.active_residents(db):
+        weekly = {
+            a.weekday: a.is_available
+            for a in db.scalars(
+                select(Availability).where(Availability.resident_id == resident.resident_id)
+            )
+        }
+        residents.append({
+            "resident_id": resident.resident_id,
+            "name": resident.name,
+            "days": [weekly.get(day, False) for day in range(1, 8)],
+            "task_counts": [
+                sum(1 for task in week_tasks if task["responsible_id"] == resident.resident_id and task["due_date"].isoweekday() == day)
+                for day in range(1, 8)
+            ],
+        })
+    return {"days": [saved.get(d, False) for d in range(1, 8)], "residents": residents}
 
 
 @router.put("/availability")
 def availability(data: AvailabilityInput, db: DB, r: User):
+    if sum(data.days) < 3:
+        core.fail("Select at least 3 available days.", 422)
     for day, value in enumerate(data.days, 1):
         a = db.scalar(
             select(Availability).where(
