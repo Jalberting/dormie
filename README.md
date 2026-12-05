@@ -17,10 +17,17 @@ FastAPI serves the React build, artwork, and API from the same origin. Restart F
 
 For frontend development, keep FastAPI on port 8000 and run `npm --prefix frontend run dev` in another terminal. Open `http://127.0.0.1:5173` for hot reload.
 
-Import the SQL setup file once into a new MySQL schema. It creates the schema and tables and preserves the current resident, chore, and assignment data from the former local database:
+Import the split SQL setup files once into a new database, in the order listed in [`sql/README.md`](sql/README.md). The first file creates the database and schema; the remaining files load the current demonstration data.
 
 ```bash
-mysql -u root -p < dormie.sql
+mysql -u root -p < sql/01_schema.sql
+mysql -u root -p < sql/02_residents.sql
+mysql -u root -p < sql/03_chores.sql
+mysql -u root -p < sql/04_weeks.sql
+mysql -u root -p < sql/05_availability.sql
+mysql -u root -p < sql/06_chore_ratings.sql
+mysql -u root -p < sql/07_assignments.sql
+mysql -u root -p < sql/08_delegations.sql
 ```
 
 Create the local application user in MySQL as an administrator. Use the same password in `DATABASE_URL` below:
@@ -42,9 +49,38 @@ python -m alembic upgrade head
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-The SQL snapshot includes current resident data and password hashes; keep it private if the database contains real residents. Use your actual password in the URL and URL-encode special characters. Set `DATABASE_URL` in each terminal that runs the application or migrations. `.env.example` is a reference; `.env` files are **not automatically loaded**. The app defaults to the local MySQL URL shown above; override it with your password.
+The resident seed file includes password hashes; keep the SQL files private if the database contains real residents. Use your actual password in the URL and URL-encode special characters. Set `DATABASE_URL` in each terminal that runs the application or migrations. `.env.example` is a reference; `.env` files are **not automatically loaded**. The app defaults to the local MySQL URL shown above; override it with your password.
 
 Open **http://127.0.0.1:8000**; API documentation is at **http://127.0.0.1:8000/docs**. Stop with Ctrl+C. On Windows PowerShell, activate with `.venv\Scripts\Activate.ps1` and set the URL with `$env:DATABASE_URL = 'mysql+pymysql://...'`.
+
+## Run with XAMPP and PHP (without FastAPI)
+
+The `xampp/` directory contains a PHP/PDO implementation of the `/api` endpoints used by the existing React interface. To run this version, use XAMPP Apache and MySQL/MariaDB; do not start FastAPI or run Alembic. The split SQL files include the tables, triggers, generated delegation column, and write-lock row used by the app.
+
+1. Start **Apache** and **MySQL** in XAMPP. If the database is not set up yet, import the files under `sql/` in the order listed in [`sql/README.md`](sql/README.md). Skip this if you already imported the original snapshot.
+2. In the project folder, build the React app for its XAMPP subfolder URL:
+
+   ```powershell
+   $env:DORMIE_BASE_PATH = '/dormie/'
+   npm --prefix frontend run build
+   ```
+
+3. Create `C:\xampp\htdocs\dormie`. Copy the contents of the repository's `xampp` folder into it, then copy the contents of `frontend\dist` into it. Copy the repository's `app\static` folder into `C:\xampp\htdocs\static` (the React bundle uses the root `/static` URL).
+4. In phpMyAdmin, create or reset the application user (replace the sample password):
+
+   ```sql
+   CREATE USER IF NOT EXISTS 'dormie'@'localhost' IDENTIFIED BY 'choose-a-password';
+   ALTER USER 'dormie'@'localhost' IDENTIFIED BY 'choose-a-password';
+   GRANT ALL PRIVILEGES ON dormie.* TO 'dormie'@'localhost';
+   CREATE USER IF NOT EXISTS 'dormie'@'127.0.0.1' IDENTIFIED BY 'choose-a-password';
+   ALTER USER 'dormie'@'127.0.0.1' IDENTIFIED BY 'choose-a-password';
+   GRANT ALL PRIVILEGES ON dormie.* TO 'dormie'@'127.0.0.1';
+   ```
+
+5. Copy `C:\xampp\htdocs\dormie\config.example.php` to `config.php`, then edit `config.php` and set the same database password. Keep `config.php` private; the bundled `.htaccess` blocks direct web access to it.
+6. Open **http://localhost/dormie/**. phpMyAdmin remains at **http://localhost/phpmyadmin/**.
+
+The PHP backend uses PHP's Argon2id password support to verify the Argon2id resident hashes in `sql/02_residents.sql`. If PHP reports that Argon2id is unavailable, the XAMPP PHP build needs Argon2id support before resident login or registration can work. The existing React client keeps the same API paths and works under `/dormie/` through the build base setting above.
 
 To inspect the MySQL database in MySQL Workbench, connect to `127.0.0.1:3306` as `dormie`, then refresh Schemas. Or use:
 
@@ -59,7 +95,7 @@ DESCRIBE resident;
 SELECT resident_id, name, username FROM resident;
 ```
 
-The initial `dormie.sql` snapshot was generated from the Alembic migrations. Use Alembic for later schema updates, not `Base.metadata.create_all()`: migrations install the generated-column unique index, date/history triggers, and `app_write_lock` infrastructure table. This row serializes application writes transactionally, including generation and delegation/completion races. MySQL uses InnoDB, strict SQL mode, and READ COMMITTED isolation. Keep MySQL's strict SQL mode enabled. MySQL coerces fractional inputs stored in INT columns; the API rejects non-integer ratings/weekdays before storage (the SQLite-only raw fractional-value test is skipped on MySQL). Seven domain tables remain, plus Alembic version tracking and the write-lock table.
+The schema in `sql/01_schema.sql` is generated from the Alembic migrations. Use Alembic for later schema updates, not `Base.metadata.create_all()`: migrations install the generated-column unique index, date/history triggers, and `app_write_lock` infrastructure table. This row serializes application writes transactionally, including generation and delegation/completion races. MySQL uses InnoDB, strict SQL mode, and READ COMMITTED isolation. Keep MySQL's strict SQL mode enabled. MySQL coerces fractional inputs stored in INT columns; the API rejects non-integer ratings/weekdays before storage (the SQLite-only raw fractional-value test is skipped on MySQL). Seven domain tables remain, plus Alembic version tracking and the write-lock table.
 
 Set `SECRET_KEY` to a random secret for stable sessions across restarts. Without it, restarting signs everyone out. Set `COOKIE_SECURE=1` only behind HTTPS.
 
@@ -123,7 +159,8 @@ Browser verification uses Chromium emulation; physical touchscreen devices and o
 ## Project map
 
 - `frontend/`: React and Vite source, with shared styling and artwork served by FastAPI.
-- `dormie.sql`: MySQL schema and local data snapshot for initial setup.
+- `sql/`: schema and table-specific seed SQL files, with import order.
+- `xampp/`: PHP/PDO API and Apache entry point for XAMPP deployments.
 - `app/models/`: seven SQLAlchemy domain models and relational constraints.
 - `alembic/versions/`: explicit schema migration and SQLite cross-table due-date guards.
 - `app/services/`: authentication, scoring, allocator, responsibility resolution, delegation/completion, reporting queries.

@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+xampp/config.php
 *.pem
 *.key
 
