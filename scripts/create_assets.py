@@ -668,6 +668,7 @@ icons = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="non
 <symbol id="rules" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM15 3v5h4m-10 4h6m-6 4h6"/></symbol>
 <symbol id="menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 <symbol id="profile" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+<symbol id="settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.8 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.8-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.8-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.8 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2z"/></symbol>
 <symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 4-8 8 8 8"/></symbol>
 <symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 4 8 8-8 8"/></symbol>
 <symbol id="chevron-up" viewBox="0 0 24 24"><path d="m4 15 8-8 8 8"/></symbol>

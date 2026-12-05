@@ -4,6 +4,7 @@ import {
   days,
   dateText,
   Form,
+  Icon,
   Modal,
   Page,
   points,
@@ -59,7 +60,7 @@ export function Task({ task, me, open, readOnly = false, highlighted = false, da
 export function Assignments({ data, me, week, onWeek, write, open }) {
   const [mine, setMine] = useState(false);
   const [selectedDay, setSelectedDay] = useState(null);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState(null);
   const [result, setResult] = useState(null);
   const tasks = data.filter((task) => {
     if (selectedDay && task.due_date !== selectedDay) return false;
@@ -83,6 +84,7 @@ export function Assignments({ data, me, week, onWeek, write, open }) {
               aria-pressed={!mine}
               onClick={() => setMine(false)}
             >
+              <Icon name="chores" className="assignment-control-icon" />
               All chores
             </button>
             <button
@@ -90,13 +92,15 @@ export function Assignments({ data, me, week, onWeek, write, open }) {
               aria-pressed={mine}
               onClick={() => setMine(true)}
             >
+              <Icon name="profile" className="assignment-control-icon" />
               My chores
             </button>
           </div>
           {week >= me.current_week ? (
-            <button className="primary" onClick={() => setConfirm(true)}>
-              Generate assignments
-            </button>
+            <div className="assignment-actions">
+              <button className="primary" onClick={() => setConfirm("generate")}><Icon name="assignments" className="assignment-control-icon" />Generate assignments</button>
+              {data.length > 0 && <button onClick={() => setConfirm("rebuild")}><Icon name="workload" className="assignment-control-icon" />Update assignments</button>}
+            </div>
           ) : (
             <span className="badge">Past week</span>
           )}
@@ -124,21 +128,23 @@ export function Assignments({ data, me, week, onWeek, write, open }) {
       </section>
       {confirm && (
         <Modal
-          title="Generate this week’s assignments?"
-          onClose={() => setConfirm(false)}
+          title={confirm === "rebuild" ? "Update this week’s assignments?" : "Generate this week’s assignments?"}
+          onClose={() => setConfirm(null)}
         >
           <Form
-            label="Confirm"
+            label={confirm === "rebuild" ? "Update assignments" : "Generate assignments"}
             onSave={async () => {
-              const generated = await write("/weeks/generate", "POST", {
+              const generated = await write(confirm === "rebuild" ? "/weeks/rebuild" : "/weeks/generate", "POST", {
                 start_date: week,
               });
               setResult({ ...generated, week });
-              setConfirm(false);
+              setConfirm(null);
             }}
           >
             <p>
-              Generate missing chores for the week beginning {dateText(week)}.
+              {confirm === "rebuild"
+                ? <>Replace pending assignments for the week beginning {dateText(week)} using current chore schedules. Completed chores or any delegation history prevent rebuilding this week.</>
+                : <>Generate missing chores for the week beginning {dateText(week)}.</>}
             </p>
           </Form>
         </Modal>
